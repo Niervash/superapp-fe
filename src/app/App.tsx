@@ -2,7 +2,7 @@ import React from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "../components/AppShell";
 import { AttendancePage } from "../modules/attendance/AttendancePage";
-import { AuthProvider, useAuth } from "../modules/auth/AuthContext";
+import { AuthProvider, UserRole, useAuth } from "../modules/auth/AuthContext";
 import { LoginPage } from "../modules/auth/LoginPage";
 import { HomePage } from "../modules/home/HomePage";
 import { GradesPage } from "../modules/grades/GradesPage";
@@ -23,9 +23,15 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
-function RequireAdmin({ children }: { children: React.ReactNode }) {
+function RequireRole({
+  allowedRoles,
+  children,
+}: {
+  allowedRoles: UserRole[];
+  children: React.ReactNode;
+}) {
   const { user } = useAuth();
-  if (user?.role !== "admin") return <Navigate to="/" replace />;
+  if (!user || !allowedRoles.includes(user.role)) return <Navigate to="/" replace />;
   return <>{children}</>;
 }
 
@@ -43,16 +49,16 @@ export function App() {
             }
           >
             <Route path="/" element={<HomePage />} />
-            <Route path="/absensi" element={<AttendancePage />} />
-            <Route path="/nilai" element={<GradesPage />} />
-            <Route path="/siswa" element={<StudentsPage />} />
-            <Route path="/rekap" element={<ReportsPage />} />
+            <Route path="/absensi" element={<RequireRole allowedRoles={["admin", "petugas", "pengguna"]}><AttendancePage /></RequireRole>} />
+            <Route path="/nilai" element={<RequireRole allowedRoles={["admin", "petugas", "pengguna"]}><GradesPage /></RequireRole>} />
+            <Route path="/siswa" element={<RequireRole allowedRoles={["admin", "petugas", "pengguna"]}><StudentsPage /></RequireRole>} />
+            <Route path="/rekap" element={<RequireRole allowedRoles={["admin", "petugas", "pengguna"]}><ReportsPage /></RequireRole>} />
             <Route
               path="/pengaturan"
               element={
-                <RequireAdmin>
+                <RequireRole allowedRoles={["admin"]}>
                   <SettingsPage />
-                </RequireAdmin>
+                </RequireRole>
               }
             />
           </Route>
