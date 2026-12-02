@@ -1,16 +1,19 @@
-import { useEffect, useMemo, useState } from "react";
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   Award,
   BarChart3,
   BookOpen,
+  ChevronDown,
   ClipboardCheck,
   Download,
   GraduationCap,
   Home,
+  Layers,
   LogOut,
   Search,
   Settings,
+  UserCheck,
   Users,
   WifiOff,
 } from "lucide-react";
@@ -21,9 +24,12 @@ import { PwaInstallBanner, PwaInstallModal } from "./PwaInstallControls";
 export function AppShell() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [online, setOnline] = useState(typeof navigator !== "undefined" ? navigator.onLine : true);
   const [menuQuery, setMenuQuery] = useState("");
   const [installModalOpen, setInstallModalOpen] = useState(false);
+  const [akademikOpen, setAkademikOpen] = useState(false);
+  const akademikRef = useRef<HTMLDivElement>(null);
   const {
     isInstalled,
     canPromptNatively,
@@ -33,6 +39,27 @@ export function AppShell() {
     promptInstall,
     dismissBanner,
   } = usePwaInstall();
+
+  useEffect(() => {
+    setAkademikOpen(false);
+  }, [location.pathname, location.search]);
+
+  useEffect(() => {
+    function handleOutsideClick(e: MouseEvent) {
+      if (akademikRef.current && !akademikRef.current.contains(e.target as Node)) {
+        setAkademikOpen(false);
+      }
+    }
+    function handleEscape(e: KeyboardEvent) {
+      if (e.key === "Escape") setAkademikOpen(false);
+    }
+    document.addEventListener("mousedown", handleOutsideClick);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, []);
 
   async function handleInstallClick() {
     const result = await promptInstall();
@@ -57,13 +84,44 @@ export function AppShell() {
     navigate("/login");
   }
 
-  const navItems = useMemo(
+  const mainNavItems = useMemo(
     () => [
       { to: "/", label: "Beranda", icon: Home, end: true },
       { to: "/absensi", label: "Absensi", icon: ClipboardCheck },
       { to: "/nilai", label: "Rekap Nilai", icon: Award },
       { to: "/siswa", label: "Data Siswa", icon: Users },
       { to: "/rekap", label: "Rekap", icon: BarChart3 },
+    ],
+    []
+  );
+
+  const akademikSubItems = useMemo(
+    () => [
+      {
+        to: "/akademik?tab=assignments",
+        label: "Penugasan Guru",
+        desc: "Atur guru, kelas & mapel",
+        icon: UserCheck,
+      },
+      {
+        to: "/akademik?tab=subjects",
+        label: "Mata Pelajaran",
+        desc: "Tambah & kelola mapel",
+        icon: BookOpen,
+      },
+      {
+        to: "/akademik?tab=levels",
+        label: "Jenjang & Kelas",
+        desc: "SD, SMP & tingkat kelas",
+        icon: Layers,
+      },
+    ],
+    []
+  );
+
+  const navItems = useMemo(
+    () => [
+      ...mainNavItems,
       ...(user?.role === "admin"
         ? [
             { to: "/akademik", label: "Akademik", icon: BookOpen },
@@ -71,14 +129,29 @@ export function AppShell() {
           ]
         : []),
     ],
-    [user?.role]
+    [mainNavItems, user?.role]
+  );
+
+  const searchableItems = useMemo(
+    () => [
+      ...mainNavItems,
+      ...(user?.role === "admin"
+        ? [
+            ...akademikSubItems.map(({ to, label, icon }) => ({ to, label, icon })),
+            { to: "/pengaturan", label: "Pengaturan Akun", icon: Settings },
+          ]
+        : []),
+    ],
+    [mainNavItems, akademikSubItems, user?.role]
   );
 
   const filteredNavItems = useMemo(() => {
     const q = menuQuery.trim().toLowerCase();
     if (!q) return [];
-    return navItems.filter((item) => item.label.toLowerCase().includes(q));
-  }, [menuQuery, navItems]);
+    return searchableItems.filter((item) => item.label.toLowerCase().includes(q));
+  }, [menuQuery, searchableItems]);
+
+  const isAkademikActive = location.pathname.startsWith("/akademik");
 
   const userInitial = (user?.name || "U").trim().charAt(0).toUpperCase();
 
@@ -102,13 +175,13 @@ export function AppShell() {
 
       {/* Desktop Navbar */}
       <header className="hidden md:block bg-white/95 backdrop-blur border-b border-surface-border sticky top-0 z-30">
-        <div className="max-w-6xl mx-auto px-5 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-6 min-w-0">
-            <NavLink to="/" className="flex items-center gap-2.5 shrink-0 group">
+        <div className="max-w-7xl mx-auto px-4 lg:px-6 h-16 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 lg:gap-5 min-w-0">
+            <NavLink to="/" className="flex items-center gap-2 shrink-0 group">
               <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-rose-500 to-indigo-600 text-white flex items-center justify-center shadow-sm">
                 <GraduationCap className="w-5 h-5" />
               </span>
-              <div className="leading-tight">
+              <div className="leading-tight hidden lg:block">
                 <span className="font-bold text-slate-900 tracking-tight block text-sm">
                   Super App
                 </span>
@@ -117,7 +190,7 @@ export function AppShell() {
             </NavLink>
 
             <nav className="flex items-center gap-1" aria-label="Navigasi utama">
-              {navItems.map((item) => {
+              {mainNavItems.map((item) => {
                 const Icon = item.icon;
                 return (
                   <NavLink
@@ -125,7 +198,7 @@ export function AppShell() {
                     to={item.to}
                     end={item.end}
                     className={({ isActive }) =>
-                      `px-3.5 py-2 rounded-full text-sm font-medium flex items-center gap-2 transition-colors whitespace-nowrap ${
+                      `px-2.5 lg:px-3 py-1.5 rounded-full text-[13px] lg:text-sm font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                         isActive
                           ? "bg-rose-500 text-white shadow-sm"
                           : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
@@ -137,38 +210,112 @@ export function AppShell() {
                   </NavLink>
                 );
               })}
+
+              {user?.role === "admin" && (
+                <>
+                  <span className="h-5 w-px bg-slate-200 mx-1 shrink-0" aria-hidden="true" />
+
+                  <div className="relative shrink-0" ref={akademikRef}>
+                    <button
+                      type="button"
+                      onClick={() => setAkademikOpen((prev) => !prev)}
+                      aria-expanded={akademikOpen}
+                      aria-haspopup="menu"
+                      className={`px-2.5 lg:px-3 py-1.5 rounded-full text-[13px] lg:text-sm font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                        isAkademikActive
+                          ? "bg-rose-500 text-white shadow-sm"
+                          : "text-slate-700 hover:bg-slate-100 hover:text-slate-900"
+                      }`}
+                    >
+                      <BookOpen className="w-4 h-4 shrink-0" />
+                      <span>Akademik</span>
+                      <ChevronDown
+                        className={`w-3.5 h-3.5 transition-transform ${
+                          akademikOpen ? "rotate-180" : ""
+                        }`}
+                      />
+                    </button>
+
+                    {akademikOpen && (
+                      <div
+                        role="menu"
+                        className="absolute left-0 mt-2 w-60 bg-white rounded-2xl border border-slate-200 shadow-lg py-1.5 z-50"
+                      >
+                        {akademikSubItems.map((sub) => {
+                          const SubIcon = sub.icon;
+                          return (
+                            <NavLink
+                              key={sub.to}
+                              to={sub.to}
+                              role="menuitem"
+                              onClick={() => setAkademikOpen(false)}
+                              className="px-3.5 py-2.5 flex items-start gap-2.5 hover:bg-slate-50 transition-colors"
+                            >
+                              <span className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0 mt-0.5">
+                                <SubIcon className="w-4 h-4" />
+                              </span>
+                              <div className="min-w-0 leading-tight">
+                                <p className="text-sm font-semibold text-slate-800">{sub.label}</p>
+                                <p className="text-[11px] text-slate-500 mt-0.5">{sub.desc}</p>
+                              </div>
+                            </NavLink>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  <NavLink
+                    to="/pengaturan"
+                    className={({ isActive }) =>
+                      `px-2.5 lg:px-3 py-1.5 rounded-full text-[13px] lg:text-sm font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                        isActive
+                          ? "bg-rose-500 text-white shadow-sm"
+                          : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                      }`
+                    }
+                  >
+                    <Settings className="w-4 h-4 shrink-0" />
+                    <span>Pengaturan</span>
+                  </NavLink>
+                </>
+              )}
             </nav>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             {!isInstalled && (
               <button
                 type="button"
                 onClick={handleInstallClick}
-                className="min-h-[38px] px-3 py-1.5 rounded-full bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200/80 text-sm font-semibold flex items-center gap-1.5 transition-colors"
+                className="min-h-[36px] px-2.5 lg:px-3 py-1.5 rounded-full bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200/80 text-xs lg:text-sm font-semibold flex items-center gap-1.5 transition-colors shrink-0"
                 title="Install Super App ke Desktop"
               >
-                <Download className="w-4 h-4" />
-                <span>Install App</span>
+                <Download className="w-4 h-4 shrink-0" />
+                <span className="hidden xl:inline">Install App</span>
               </button>
             )}
-            <div className="flex items-center gap-2.5 pl-3 border-l border-slate-200">
-              <div className="w-8 h-8 rounded-full bg-indigo-50 text-indigo-700 font-bold text-xs flex items-center justify-center">
+            <div className="flex items-center gap-2 pl-2 border-l border-slate-200 shrink-0">
+              <div
+                className="w-8 h-8 rounded-full bg-indigo-50 text-indigo-700 font-bold text-xs flex items-center justify-center shrink-0"
+                title={`${user?.name} (${user?.role})`}
+              >
                 {userInitial}
               </div>
-              <div className="text-left leading-tight">
-                <p className="text-sm font-semibold text-slate-800">{user?.name}</p>
-                <p className="text-[11px] text-slate-500 capitalize">{user?.role}</p>
+              <div className="text-left leading-tight hidden lg:block max-w-[110px]">
+                <p className="text-sm font-semibold text-slate-800 truncate">{user?.name}</p>
+                <p className="text-[11px] text-slate-500 capitalize truncate">{user?.role}</p>
               </div>
             </div>
             <button
               type="button"
               onClick={handleLogout}
-              className="min-h-[38px] px-3 py-1.5 rounded-full border border-slate-200 text-slate-700 hover:bg-slate-100 text-sm font-medium flex items-center gap-1.5"
+              className="min-h-[36px] px-2.5 lg:px-3 py-1.5 rounded-full border border-slate-200 text-slate-700 hover:bg-slate-100 text-xs lg:text-sm font-medium flex items-center gap-1.5 shrink-0"
               aria-label="Keluar"
+              title="Keluar"
             >
-              <LogOut className="w-4 h-4" />
-              <span>Keluar</span>
+              <LogOut className="w-4 h-4 shrink-0" />
+              <span className="hidden lg:inline">Keluar</span>
             </button>
           </div>
         </div>

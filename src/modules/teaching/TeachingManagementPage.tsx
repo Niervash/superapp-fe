@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   BookOpen,
   Check,
@@ -61,8 +62,17 @@ interface TeacherAssignment {
 
 type TabKey = "assignments" | "subjects" | "levels";
 
+function parseTabParam(raw: string | null): TabKey {
+  if (raw === "subjects" || raw === "levels") return raw;
+  return "assignments";
+}
+
 export function TeachingManagementPage() {
-  const [tab, setTab] = useState<TabKey>("assignments");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tab = parseTabParam(searchParams.get("tab"));
+  const setTab = (next: TabKey) => {
+    setSearchParams({ tab: next }, { replace: true });
+  };
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
