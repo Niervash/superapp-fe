@@ -1,11 +1,13 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { apiRequest, getStoredToken, setStoredToken } from "../../lib/api";
 
+export type UserRole = "admin" | "petugas" | "pengguna";
+
 export interface AuthUser {
   id: string;
   name: string;
   username: string;
-  role: "admin" | "petugas";
+  role: UserRole;
   active: boolean;
 }
 

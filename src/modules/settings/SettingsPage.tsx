@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Plus, Shield, UserCheck, UserX } from "lucide-react";
 import { apiRequest, ApiError } from "../../lib/api";
-import { AuthUser, useAuth } from "../auth/AuthContext";
+import { AuthUser, UserRole, useAuth } from "../auth/AuthContext";
 
 export function SettingsPage() {
   const { user: currentUser } = useAuth();
@@ -12,7 +12,7 @@ export function SettingsPage() {
   const [name, setName] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const [role, setRole] = useState<"petugas" | "admin">("petugas");
+  const [role, setRole] = useState<UserRole>("petugas");
   const [saving, setSaving] = useState(false);
 
   async function loadUsers() {
@@ -112,10 +112,11 @@ export function SettingsPage() {
           />
           <select
             value={role}
-            onChange={(e) => setRole(e.target.value as "petugas" | "admin")}
+            onChange={(e) => setRole(e.target.value as UserRole)}
             className="min-h-[42px] px-3 rounded-xl border border-slate-300 text-sm bg-white"
           >
             <option value="petugas">Petugas Absensi</option>
+            <option value="pengguna">Pengguna (Nilai Terpisah)</option>
             <option value="admin">Admin</option>
           </select>
         </div>
