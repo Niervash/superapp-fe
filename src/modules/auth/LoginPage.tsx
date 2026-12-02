@@ -1,7 +1,9 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Lock, User } from "lucide-react";
+import { Download, Lock, User } from "lucide-react";
+import { PwaInstallModal } from "../../components/PwaInstallControls";
 import { ApiError } from "../../lib/api";
+import { usePwaInstall } from "../../lib/usePwaInstall";
 import { useAuth } from "./AuthContext";
 
 export function LoginPage() {
@@ -11,6 +13,15 @@ export function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [installModalOpen, setInstallModalOpen] = useState(false);
+  const { isInstalled, isIos, isMobile, promptInstall } = usePwaInstall();
+
+  async function handleInstallClick() {
+    const result = await promptInstall();
+    if (result === "manual") {
+      setInstallModalOpen(true);
+    }
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -97,7 +108,27 @@ export function LoginPage() {
             {submitting ? "Memproses..." : "Masuk"}
           </button>
         </form>
+
+        {!isInstalled && (
+          <div className="mt-5 pt-4 border-t border-slate-100">
+            <button
+              type="button"
+              onClick={handleInstallClick}
+              className="w-full min-h-[42px] rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
+            >
+              <Download className="w-4 h-4" />
+              <span>Install Aplikasi (HP / Desktop)</span>
+            </button>
+          </div>
+        )}
       </div>
+
+      <PwaInstallModal
+        open={installModalOpen}
+        isIos={isIos}
+        isMobile={isMobile}
+        onClose={() => setInstallModalOpen(false)}
+      />
     </div>
   );
 }

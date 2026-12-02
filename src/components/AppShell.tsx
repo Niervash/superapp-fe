@@ -4,6 +4,7 @@ import {
   Award,
   BarChart3,
   ClipboardCheck,
+  Download,
   GraduationCap,
   Home,
   LogOut,
@@ -12,13 +13,32 @@ import {
   Users,
   WifiOff,
 } from "lucide-react";
+import { usePwaInstall } from "../lib/usePwaInstall";
 import { useAuth } from "../modules/auth/AuthContext";
+import { PwaInstallBanner, PwaInstallModal } from "./PwaInstallControls";
 
 export function AppShell() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [online, setOnline] = useState(typeof navigator !== "undefined" ? navigator.onLine : true);
   const [menuQuery, setMenuQuery] = useState("");
+  const [installModalOpen, setInstallModalOpen] = useState(false);
+  const {
+    isInstalled,
+    canPromptNatively,
+    isIos,
+    isMobile,
+    bannerDismissed,
+    promptInstall,
+    dismissBanner,
+  } = usePwaInstall();
+
+  async function handleInstallClick() {
+    const result = await promptInstall();
+    if (result === "manual") {
+      setInstallModalOpen(true);
+    }
+  }
 
   useEffect(() => {
     const onOnline = () => setOnline(true);
@@ -60,6 +80,12 @@ export function AppShell() {
 
   return (
     <div className="min-h-screen flex flex-col bg-white md:bg-surface-muted">
+      <PwaInstallBanner
+        visible={!isInstalled && !bannerDismissed && (canPromptNatively || isIos)}
+        onInstall={handleInstallClick}
+        onDismiss={dismissBanner}
+      />
+
       {!online && (
         <div
           role="status"
@@ -111,6 +137,17 @@ export function AppShell() {
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
+            {!isInstalled && (
+              <button
+                type="button"
+                onClick={handleInstallClick}
+                className="min-h-[38px] px-3 py-1.5 rounded-full bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200/80 text-sm font-semibold flex items-center gap-1.5 transition-colors"
+                title="Install Super App ke Desktop"
+              >
+                <Download className="w-4 h-4" />
+                <span>Install App</span>
+              </button>
+            )}
             <div className="flex items-center gap-2.5 pl-3 border-l border-slate-200">
               <div className="w-8 h-8 rounded-full bg-indigo-50 text-indigo-700 font-bold text-xs flex items-center justify-center">
                 {userInitial}
@@ -184,6 +221,18 @@ export function AppShell() {
             )}
           </div>
 
+          {!isInstalled && (
+            <button
+              type="button"
+              onClick={handleInstallClick}
+              aria-label="Install aplikasi"
+              title="Install ke Layar Utama"
+              className="w-10 h-10 rounded-full bg-indigo-50 text-indigo-600 hover:bg-indigo-100 flex items-center justify-center shrink-0"
+            >
+              <Download className="w-5 h-5" />
+            </button>
+          )}
+
           <button
             type="button"
             onClick={handleLogout}
@@ -226,6 +275,13 @@ export function AppShell() {
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 py-5">
         <Outlet />
       </main>
+
+      <PwaInstallModal
+        open={installModalOpen}
+        isIos={isIos}
+        isMobile={isMobile}
+        onClose={() => setInstallModalOpen(false)}
+      />
     </div>
   );
 }
