@@ -116,7 +116,7 @@ export function SettingsPage() {
             className="min-h-[42px] px-3 rounded-xl border border-slate-300 text-sm bg-white"
           >
             <option value="petugas">Petugas Absensi</option>
-            <option value="pengguna">Pengguna (Nilai Terpisah)</option>
+            <option value="pengguna">Pengguna / Guru (Nilai Terpisah)</option>
             <option value="admin">Admin</option>
           </select>
         </div>

@@ -9,6 +9,7 @@ import { GradesPage } from "../modules/grades/GradesPage";
 import { ReportsPage } from "../modules/reports/ReportsPage";
 import { SettingsPage } from "../modules/settings/SettingsPage";
 import { StudentsPage } from "../modules/students/StudentsPage";
+import { TeachingManagementPage } from "../modules/teaching/TeachingManagementPage";
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
@@ -53,6 +54,14 @@ export function App() {
             <Route path="/nilai" element={<RequireRole allowedRoles={["admin", "petugas", "pengguna"]}><GradesPage /></RequireRole>} />
             <Route path="/siswa" element={<RequireRole allowedRoles={["admin", "petugas", "pengguna"]}><StudentsPage /></RequireRole>} />
             <Route path="/rekap" element={<RequireRole allowedRoles={["admin", "petugas", "pengguna"]}><ReportsPage /></RequireRole>} />
+            <Route
+              path="/akademik"
+              element={
+                <RequireRole allowedRoles={["admin"]}>
+                  <TeachingManagementPage />
+                </RequireRole>
+              }
+            />
             <Route
               path="/pengaturan"
               element={

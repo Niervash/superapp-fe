@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
-import { Award, BarChart3, ClipboardCheck, Settings, Star, Users } from "lucide-react";
+import { Award, BarChart3, BookOpen, ClipboardCheck, Settings, Star, Users } from "lucide-react";
 import { animateStaggerIn } from "../../lib/motion";
 import { useAuth } from "../auth/AuthContext";
 
@@ -68,6 +68,16 @@ export function HomePage() {
     },
     ...(user?.role === "admin"
       ? [
+          {
+            to: "/akademik",
+            tag: "Admin",
+            title: "Akademik &\nPenugasan Guru",
+            subtitle: "Jenjang, mapel & guru",
+            cta: "Kelola Akademik",
+            bgClass: "bg-[#0EA5E9]",
+            iconColorClass: "text-[#0284C7]",
+            icon: BookOpen,
+          },
           {
             to: "/pengaturan",
             tag: "Admin",

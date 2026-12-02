@@ -3,6 +3,7 @@ import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
   Award,
   BarChart3,
+  BookOpen,
   ClipboardCheck,
   Download,
   GraduationCap,
@@ -64,7 +65,10 @@ export function AppShell() {
       { to: "/siswa", label: "Data Siswa", icon: Users },
       { to: "/rekap", label: "Rekap", icon: BarChart3 },
       ...(user?.role === "admin"
-        ? [{ to: "/pengaturan", label: "Pengaturan", icon: Settings }]
+        ? [
+            { to: "/akademik", label: "Akademik", icon: BookOpen },
+            { to: "/pengaturan", label: "Pengaturan", icon: Settings },
+          ]
         : []),
     ],
     [user?.role]
