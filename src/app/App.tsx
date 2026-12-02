@@ -1,0 +1,64 @@
+import React from "react";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { AppShell } from "../components/AppShell";
+import { AttendancePage } from "../modules/attendance/AttendancePage";
+import { AuthProvider, useAuth } from "../modules/auth/AuthContext";
+import { LoginPage } from "../modules/auth/LoginPage";
+import { HomePage } from "../modules/home/HomePage";
+import { GradesPage } from "../modules/grades/GradesPage";
+import { ReportsPage } from "../modules/reports/ReportsPage";
+import { SettingsPage } from "../modules/settings/SettingsPage";
+import { StudentsPage } from "../modules/students/StudentsPage";
+
+function RequireAuth({ children }: { children: React.ReactNode }) {
+  const { user, loading } = useAuth();
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center text-sm text-slate-500">
+        Memuat sesi...
+      </div>
+    );
+  }
+  if (!user) return <Navigate to="/login" replace />;
+  return <>{children}</>;
+}
+
+function RequireAdmin({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth();
+  if (user?.role !== "admin") return <Navigate to="/" replace />;
+  return <>{children}</>;
+}
+
+export function App() {
+  return (
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
+          <Route
+            element={
+              <RequireAuth>
+                <AppShell />
+              </RequireAuth>
+            }
+          >
+            <Route path="/" element={<HomePage />} />
+            <Route path="/absensi" element={<AttendancePage />} />
+            <Route path="/nilai" element={<GradesPage />} />
+            <Route path="/siswa" element={<StudentsPage />} />
+            <Route path="/rekap" element={<ReportsPage />} />
+            <Route
+              path="/pengaturan"
+              element={
+                <RequireAdmin>
+                  <SettingsPage />
+                </RequireAdmin>
+              }
+            />
+          </Route>
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
+  );
+}
