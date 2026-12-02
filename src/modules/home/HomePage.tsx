@@ -123,8 +123,8 @@ export function HomePage() {
               </div>
 
               {/* Decorative white circular badge on the right, matching mobile card style */}
-              <div className="relative z-10 -mr-2 w-28 h-28 sm:w-32 sm:h-32 rounded-full bg-white/95 shadow-lg flex items-center justify-center shrink-0 ring-8 ring-white/20 group-hover:scale-105 transition-transform">
-                <Icon className={`w-12 h-12 sm:w-14 sm:h-14 ${card.iconColorClass}`} strokeWidth={2.2} />
+              <div className="relative z-10 -mr-1 sm:-mr-2 w-24 h-24 sm:w-32 sm:h-32 rounded-full bg-white/95 shadow-lg flex items-center justify-center shrink-0 ring-8 ring-white/20 group-hover:scale-105 transition-transform">
+                <Icon className={`w-10 h-10 sm:w-14 sm:h-14 ${card.iconColorClass}`} strokeWidth={2.2} />
               </div>
             </Link>
           );

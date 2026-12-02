@@ -3,10 +3,30 @@
 @tailwind utilities;
 
 @layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    overflow-x: clip;
+    width: 100%;
+  }
+
   body {
     font-family: theme("fontFamily.sans");
     background-color: #f8fafc;
     color: #0f172a;
+    overflow-x: clip;
+    width: 100%;
+    min-height: 100dvh;
+    touch-action: manipulation;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  @media (max-width: 767px) {
+    input,
+    select,
+    textarea {
+      font-size: 16px !important;
+    }
   }
 
   button:focus-visible,

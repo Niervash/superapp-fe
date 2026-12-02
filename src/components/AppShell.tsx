@@ -79,7 +79,7 @@ export function AppShell() {
   const userInitial = (user?.name || "U").trim().charAt(0).toUpperCase();
 
   return (
-    <div className="min-h-screen flex flex-col bg-white md:bg-surface-muted">
+    <div className="min-h-[100dvh] w-full overflow-x-clip flex flex-col bg-white md:bg-surface-muted">
       <PwaInstallBanner
         visible={!isInstalled && !bannerDismissed && (canPromptNatively || isIos)}
         onInstall={handleInstallClick}
@@ -181,7 +181,7 @@ export function AppShell() {
             <GraduationCap className="w-5 h-5" />
           </NavLink>
 
-          <div className="flex-1 relative">
+          <div className="flex-1 min-w-0 relative">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="search"
@@ -272,7 +272,7 @@ export function AppShell() {
         </nav>
       </header>
 
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 py-5">
+      <main className="flex-1 min-w-0 max-w-6xl w-full mx-auto px-4 py-5">
         <Outlet />
       </main>
 
