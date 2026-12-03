@@ -6,7 +6,16 @@ import { AttendanceStatus, STATUS_META } from "../../components/StatusBadge";
 interface Classroom {
   id: string;
   name: string;
+  grade_level: number | null;
+  academic_year: string;
+  education_level_code: string | null;
   student_count: number;
+}
+
+interface AttendanceOptionsResponse {
+  role: string;
+  has_assignment: boolean;
+  classrooms: Classroom[];
 }
 
 interface DailyStudent {
@@ -47,6 +56,8 @@ function todayISO(): string {
 export function AttendancePage() {
   const [tab, setTab] = useState<"daily" | "monthly">("daily");
   const [classrooms, setClassrooms] = useState<Classroom[]>([]);
+  const [userRole, setUserRole] = useState<string>("");
+  const [hasAssignment, setHasAssignment] = useState<boolean>(true);
   const [classroomId, setClassroomId] = useState("");
   const [selectedDate, setSelectedDate] = useState(todayISO());
   const [search, setSearch] = useState("");
@@ -66,10 +77,13 @@ export function AttendancePage() {
   const selectedMonth = Number(selectedDate.slice(5, 7));
 
   useEffect(() => {
-    apiRequest<Classroom[]>("/classrooms?active_only=true")
-      .then((list) => {
-        setClassrooms(list);
-        if (list.length > 0) setClassroomId(list[0].id);
+    apiRequest<AttendanceOptionsResponse>("/attendance/options")
+      .then((res) => {
+        setUserRole(res.role);
+        setHasAssignment(res.has_assignment);
+        setClassrooms(res.classrooms);
+        if (res.classrooms.length > 0) setClassroomId(res.classrooms[0].id);
+        else setClassroomId("");
       })
       .catch((err) => setFeedback({ type: "err", text: err.message }))
       .finally(() => setLoading(false));
@@ -209,7 +223,11 @@ export function AttendancePage() {
             onChange={(e) => setClassroomId(e.target.value)}
             className="w-full min-h-[42px] px-3 rounded-xl border border-slate-300 text-sm bg-white"
           >
-            {classrooms.length === 0 && <option value="">Belum ada kelas</option>}
+            {classrooms.length === 0 && (
+              <option value="">
+                {userRole === "pengguna" && !hasAssignment ? "Belum ada kelas ditugaskan" : "Belum ada kelas"}
+              </option>
+            )}
             {classrooms.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name} ({c.student_count} siswa)
@@ -248,6 +266,13 @@ export function AttendancePage() {
           </div>
         </div>
       </div>
+
+      {userRole === "pengguna" && classrooms.length === 0 && !loading && (
+        <div className="p-4 rounded-2xl border border-amber-200 bg-amber-50 text-amber-900 text-sm">
+          Anda belum memiliki penugasan kelas aktif untuk absensi. Hubungi Admin untuk mengatur penugasan di menu{" "}
+          <strong>Pengajaran</strong>.
+        </div>
+      )}
 
       {feedback && (
         <div

@@ -58,8 +58,8 @@ export function ReportsPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    apiRequest<Classroom[]>("/classrooms")
-      .then(setClassrooms)
+    apiRequest<{ classrooms: Classroom[] }>("/attendance/options")
+      .then((res) => setClassrooms(res.classrooms))
       .catch(() => setClassrooms([]));
   }, []);
 

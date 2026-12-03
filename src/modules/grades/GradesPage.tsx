@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Award, BookOpen, Save, Search } from "lucide-react";
+import { Award, BookOpen, Save, Search, Settings2 } from "lucide-react";
 import { apiRequest, ApiError } from "../../lib/api";
+
+type AssessmentType = "UH" | "UTS" | "UAS";
 
 interface SubjectOption {
   id: string;
@@ -26,7 +28,21 @@ interface GradeOptionsResponse {
   subject_classrooms: Record<string, string[]>;
 }
 
-interface UhStudentRow {
+interface SubjectAssessmentConfig {
+  subject_id: string;
+  subject_name: string;
+  academic_year: string;
+  semester: number;
+  uh_count: number;
+  uh_weight: number | null;
+  uts_weight: number | null;
+  uas_weight: number | null;
+  is_configured: boolean;
+  can_edit: boolean;
+  updated_at: string | null;
+}
+
+interface AssessmentStudentRow {
   student_id: string;
   student_name: string;
   classroom_id: string;
@@ -34,13 +50,17 @@ interface UhStudentRow {
   score: number | null;
 }
 
-interface UhGradesResponse {
+interface AssessmentGradesResponse {
   subject_id: string;
   subject_name: string;
-  uh_number: number;
+  academic_year: string;
+  semester: number;
+  assessment_type: AssessmentType;
+  uh_number: number | null;
+  uh_count: number;
   filled_count: number;
   unfilled_count: number;
-  students: UhStudentRow[];
+  students: AssessmentStudentRow[];
 }
 
 interface AccumulationRow {
@@ -48,28 +68,36 @@ interface AccumulationRow {
   student_name: string;
   classroom_id: string;
   classroom_name: string;
-  uh1: number | null;
-  uh2: number | null;
-  uh3: number | null;
-  uh4: number | null;
-  uh5: number | null;
-  uh6: number | null;
-  filled_count: number;
-  average: number | null;
+  uh_scores: Record<string, number | null>;
+  uh_filled_count: number;
+  uh_average: number | null;
+  uts_score: number | null;
+  uas_score: number | null;
+  final_score: number | null;
 }
 
 interface AccumulationResponse {
   subject_id: string;
   subject_name: string;
+  academic_year: string;
+  semester: number;
+  uh_count: number;
+  uh_weight: number | null;
+  uts_weight: number | null;
+  uas_weight: number | null;
   rows: AccumulationRow[];
 }
 
-const UH_NUMBERS = [1, 2, 3, 4, 5, 6] as const;
+const DEFAULT_ACADEMIC_YEAR = "2026/2027";
+const DEFAULT_UH_COUNT = 6;
 
 export function GradesPage() {
-  const [tab, setTab] = useState<"uh" | "accumulation">("uh");
+  const [tab, setTab] = useState<"input" | "accumulation">("input");
+  const [assessmentType, setAssessmentType] = useState<AssessmentType>("UH");
   const [uhNumber, setUhNumber] = useState<number>(1);
-  const [academicYear, setAcademicYear] = useState("");
+  const [semester, setSemester] = useState<1 | 2>(1);
+  const [academicYear, setAcademicYear] = useState<string>("");
+
   const [options, setOptions] = useState<GradeOptionsResponse | null>(null);
   const [optionsLoading, setOptionsLoading] = useState(true);
 
@@ -77,11 +105,19 @@ export function GradesPage() {
   const [classroomId, setClassroomId] = useState("");
   const [search, setSearch] = useState("");
 
-  const [uhStudents, setUhStudents] = useState<UhStudentRow[]>([]);
+  const [config, setConfig] = useState<SubjectAssessmentConfig | null>(null);
+  const [configOpen, setConfigOpen] = useState(false);
+  const [cfgUhCount, setCfgUhCount] = useState("6");
+  const [cfgUhWeight, setCfgUhWeight] = useState("");
+  const [cfgUtsWeight, setCfgUtsWeight] = useState("");
+  const [cfgUasWeight, setCfgUasWeight] = useState("");
+  const [savingConfig, setSavingConfig] = useState(false);
+
+  const [students, setStudents] = useState<AssessmentStudentRow[]>([]);
   const [draftInputs, setDraftInputs] = useState<Record<string, string>>({});
   const [dirty, setDirty] = useState(false);
 
-  const [accRows, setAccRows] = useState<AccumulationRow[]>([]);
+  const [accData, setAccData] = useState<AccumulationResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
@@ -95,6 +131,10 @@ export function GradesPage() {
       const res = await apiRequest<GradeOptionsResponse>(`/grades/options${query ? `?${query}` : ""}`);
       setOptions(res);
 
+      setAcademicYear((prev) => {
+        if (prev) return prev;
+        return res.academic_years[0] ?? DEFAULT_ACADEMIC_YEAR;
+      });
       setSubjectId((prev) => {
         if (prev && res.subjects.some((s) => s.id === prev)) return prev;
         return res.subjects[0]?.id ?? "";
@@ -114,6 +154,8 @@ export function GradesPage() {
     loadOptions();
   }, [loadOptions]);
 
+  const effectiveYear = academicYear || options?.academic_years[0] || DEFAULT_ACADEMIC_YEAR;
+
   const availableClassrooms = useMemo(() => {
     if (!options) return [];
     if (options.role !== "pengguna" || !subjectId) return options.classrooms;
@@ -132,9 +174,39 @@ export function GradesPage() {
     [options, subjectId]
   );
 
-  const loadUhGrades = useCallback(async () => {
+  const loadConfig = useCallback(async () => {
     if (!subjectId) {
-      setUhStudents([]);
+      setConfig(null);
+      return;
+    }
+    try {
+      const params = new URLSearchParams({
+        subject_id: subjectId,
+        academic_year: effectiveYear,
+        semester: String(semester),
+      });
+      const res = await apiRequest<SubjectAssessmentConfig>(`/grades/config?${params.toString()}`);
+      setConfig(res);
+      setCfgUhCount(String(res.uh_count));
+      setCfgUhWeight(res.uh_weight !== null ? String(res.uh_weight) : "");
+      setCfgUtsWeight(res.uts_weight !== null ? String(res.uts_weight) : "");
+      setCfgUasWeight(res.uas_weight !== null ? String(res.uas_weight) : "");
+      setUhNumber((prev) => (prev > res.uh_count ? res.uh_count : prev));
+    } catch {
+      setConfig(null);
+    }
+  }, [subjectId, effectiveYear, semester]);
+
+  useEffect(() => {
+    loadConfig();
+  }, [loadConfig]);
+
+  const uhCount = config?.uh_count ?? DEFAULT_UH_COUNT;
+  const uhNumbers = useMemo(() => Array.from({ length: uhCount }, (_, i) => i + 1), [uhCount]);
+
+  const loadAssessmentGrades = useCallback(async () => {
+    if (!subjectId) {
+      setStudents([]);
       setDraftInputs({});
       setDirty(false);
       return;
@@ -142,16 +214,19 @@ export function GradesPage() {
     setLoading(true);
     setFeedback(null);
     try {
+      const targetUh = assessmentType === "UH" ? Math.min(uhNumber, uhCount) : null;
       const params = new URLSearchParams({
         subject_id: subjectId,
-        uh_number: String(uhNumber),
+        academic_year: effectiveYear,
+        semester: String(semester),
+        assessment_type: assessmentType,
       });
+      if (targetUh !== null) params.set("uh_number", String(targetUh));
       if (classroomId) params.set("classroom_id", classroomId);
-      if (academicYear) params.set("academic_year", academicYear);
       if (search.trim()) params.set("q", search.trim());
 
-      const res = await apiRequest<UhGradesResponse>(`/grades/uh?${params.toString()}`);
-      setUhStudents(res.students);
+      const res = await apiRequest<AssessmentGradesResponse>(`/grades/assessment?${params.toString()}`);
+      setStudents(res.students);
       const initial: Record<string, string> = {};
       res.students.forEach((s) => {
         initial[s.student_id] = s.score !== null ? String(s.score) : "";
@@ -159,51 +234,54 @@ export function GradesPage() {
       setDraftInputs(initial);
       setDirty(false);
     } catch (err) {
-      setUhStudents([]);
+      setStudents([]);
       setFeedback({
         type: "err",
-        text: err instanceof ApiError ? err.message : "Gagal memuat nilai Ulangan Harian.",
+        text: err instanceof ApiError ? err.message : "Gagal memuat nilai.",
       });
     } finally {
       setLoading(false);
     }
-  }, [subjectId, uhNumber, classroomId, academicYear, search]);
+  }, [subjectId, effectiveYear, semester, assessmentType, uhNumber, uhCount, classroomId, search]);
 
   const loadAccumulation = useCallback(async () => {
     if (!subjectId) {
-      setAccRows([]);
+      setAccData(null);
       return;
     }
     setLoading(true);
     setFeedback(null);
     try {
-      const params = new URLSearchParams({ subject_id: subjectId });
+      const params = new URLSearchParams({
+        subject_id: subjectId,
+        academic_year: effectiveYear,
+        semester: String(semester),
+      });
       if (classroomId) params.set("classroom_id", classroomId);
-      if (academicYear) params.set("academic_year", academicYear);
       if (search.trim()) params.set("q", search.trim());
 
       const res = await apiRequest<AccumulationResponse>(`/grades/accumulation?${params.toString()}`);
-      setAccRows(res.rows);
+      setAccData(res);
     } catch (err) {
-      setAccRows([]);
+      setAccData(null);
       setFeedback({
         type: "err",
-        text: err instanceof ApiError ? err.message : "Gagal memuat akumulasi nilai.",
+        text: err instanceof ApiError ? err.message : "Gagal memuat rekap nilai.",
       });
     } finally {
       setLoading(false);
     }
-  }, [subjectId, classroomId, academicYear, search]);
+  }, [subjectId, effectiveYear, semester, classroomId, search]);
 
   useEffect(() => {
     if (!subjectId) return;
-    if (tab === "uh") loadUhGrades();
+    if (tab === "input") loadAssessmentGrades();
     else loadAccumulation();
-  }, [tab, subjectId, loadUhGrades, loadAccumulation]);
+  }, [tab, subjectId, loadAssessmentGrades, loadAccumulation]);
 
   const validationErrors = useMemo(() => {
     const errs: Record<string, string> = {};
-    uhStudents.forEach((s) => {
+    students.forEach((s) => {
       const raw = (draftInputs[s.student_id] ?? "").trim();
       if (raw === "") return;
       if (!/^\d+$/.test(raw)) {
@@ -216,17 +294,17 @@ export function GradesPage() {
       }
     });
     return errs;
-  }, [uhStudents, draftInputs]);
+  }, [students, draftInputs]);
 
   const hasValidationErrors = Object.keys(validationErrors).length > 0;
 
-  const uhSummary = useMemo(() => {
+  const inputSummary = useMemo(() => {
     let filled = 0;
-    uhStudents.forEach((s) => {
+    students.forEach((s) => {
       if ((draftInputs[s.student_id] ?? "").trim() !== "") filled += 1;
     });
-    return { filled, unfilled: uhStudents.length - filled };
-  }, [uhStudents, draftInputs]);
+    return { filled, unfilled: students.length - filled };
+  }, [students, draftInputs]);
 
   function handleScoreChange(studentId: string, value: string) {
     setDraftInputs((prev) => ({ ...prev, [studentId]: value }));
@@ -234,12 +312,15 @@ export function GradesPage() {
     setFeedback(null);
   }
 
+  const assessmentLabel =
+    assessmentType === "UH" ? `UH ${Math.min(uhNumber, uhCount)}` : assessmentType;
+
   async function handleSave() {
-    if (!subjectId || hasValidationErrors || uhStudents.length === 0) return;
+    if (!subjectId || hasValidationErrors || students.length === 0) return;
     setSaving(true);
     setFeedback(null);
     try {
-      const records = uhStudents.map((s) => {
+      const records = students.map((s) => {
         const raw = (draftInputs[s.student_id] ?? "").trim();
         return {
           student_id: s.student_id,
@@ -247,11 +328,14 @@ export function GradesPage() {
         };
       });
 
-      await apiRequest("/grades/uh/batch", {
+      await apiRequest("/grades/assessment/batch", {
         method: "PUT",
         body: JSON.stringify({
           subject_id: subjectId,
-          uh_number: uhNumber,
+          academic_year: effectiveYear,
+          semester,
+          assessment_type: assessmentType,
+          uh_number: assessmentType === "UH" ? Math.min(uhNumber, uhCount) : null,
           records,
         }),
       });
@@ -259,7 +343,7 @@ export function GradesPage() {
       const mapelLabel = activeSubject ? ` (${activeSubject.name})` : "";
       setFeedback({
         type: "ok",
-        text: `Nilai UH ${uhNumber}${mapelLabel} untuk ${records.length} siswa berhasil disimpan.`,
+        text: `Nilai ${assessmentLabel} Semester ${semester}${mapelLabel} untuk ${records.length} siswa berhasil disimpan.`,
       });
     } catch (err) {
       setFeedback({
@@ -271,12 +355,97 @@ export function GradesPage() {
     }
   }
 
-  function renderAccCell(val: number | null) {
-    if (val === null) {
-      return <span className="text-xs text-slate-400 italic">Belum</span>;
+  async function handleSaveConfig(e: React.FormEvent) {
+    e.preventDefault();
+    if (!subjectId) return;
+
+    const parsedUh = Number(cfgUhCount);
+    if (!Number.isInteger(parsedUh) || parsedUh < 1 || parsedUh > 20) {
+      setFeedback({ type: "err", text: "Jumlah Ulangan Harian harus bilangan bulat antara 1 dan 20." });
+      return;
+    }
+
+    const wRaw = [cfgUhWeight.trim(), cfgUtsWeight.trim(), cfgUasWeight.trim()];
+    const allEmpty = wRaw.every((v) => v === "");
+    const anyEmpty = wRaw.some((v) => v === "");
+    if (!allEmpty && anyEmpty) {
+      setFeedback({ type: "err", text: "Bobot UH, UTS, dan UAS harus diisi semua atau dikosongkan semua." });
+      return;
+    }
+
+    let uhW: number | null = null;
+    let utsW: number | null = null;
+    let uasW: number | null = null;
+    if (!allEmpty) {
+      uhW = Number(wRaw[0]);
+      utsW = Number(wRaw[1]);
+      uasW = Number(wRaw[2]);
+      if (
+        !Number.isInteger(uhW) ||
+        !Number.isInteger(utsW) ||
+        !Number.isInteger(uasW) ||
+        uhW < 0 ||
+        utsW < 0 ||
+        uasW < 0 ||
+        uhW + utsW + uasW !== 100
+      ) {
+        setFeedback({ type: "err", text: "Total bobot UH + UTS + UAS harus tepat 100%." });
+        return;
+      }
+    }
+
+    setSavingConfig(true);
+    setFeedback(null);
+    try {
+      const updated = await apiRequest<SubjectAssessmentConfig>("/grades/config", {
+        method: "PUT",
+        body: JSON.stringify({
+          subject_id: subjectId,
+          academic_year: effectiveYear,
+          semester,
+          uh_count: parsedUh,
+          uh_weight: uhW,
+          uts_weight: utsW,
+          uas_weight: uasW,
+        }),
+      });
+      setConfig(updated);
+      setUhNumber((prev) => (prev > updated.uh_count ? updated.uh_count : prev));
+      setConfigOpen(false);
+      setFeedback({
+        type: "ok",
+        text: `Pengaturan ${updated.subject_name} (Semester ${semester}, TA ${effectiveYear}) disimpan: ${updated.uh_count} UH. Nilai lama tetap tersimpan.`,
+      });
+      if (tab === "accumulation") loadAccumulation();
+    } catch (err) {
+      setFeedback({
+        type: "err",
+        text: err instanceof ApiError ? err.message : "Gagal menyimpan pengaturan penilaian.",
+      });
+    } finally {
+      setSavingConfig(false);
+    }
+  }
+
+  function renderAccCell(val: number | null | undefined) {
+    if (val === null || val === undefined) {
+      return <span className="text-xs text-slate-400 italic">-</span>;
     }
     return <span className="font-semibold text-slate-900">{val}</span>;
   }
+
+  const accUhNumbers = useMemo(
+    () => Array.from({ length: accData?.uh_count ?? uhCount }, (_, i) => i + 1),
+    [accData?.uh_count, uhCount]
+  );
+
+  const hasWeights =
+    accData?.uh_weight !== null &&
+    accData?.uh_weight !== undefined &&
+    accData?.uts_weight !== null &&
+    accData?.uts_weight !== undefined &&
+    accData?.uas_weight !== null &&
+    accData?.uas_weight !== undefined;
 
   return (
     <div className="space-y-4">
@@ -284,19 +453,19 @@ export function GradesPage() {
         <div>
           <h1 className="text-xl font-bold text-slate-900">Rekap Nilai</h1>
           <p className="text-sm text-slate-500">
-            Catat nilai Ulangan Harian 1–6 per mata pelajaran dan lihat rata-rata akumulasinya.
+            Kelola nilai Ulangan Harian, UTS, dan UAS per mata pelajaran untuk Semester 1 &amp; 2.
           </p>
         </div>
 
         <div className="inline-flex rounded-xl bg-slate-200/70 p-1 self-start">
           <button
             type="button"
-            onClick={() => setTab("uh")}
+            onClick={() => setTab("input")}
             className={`px-3 py-1.5 rounded-lg text-sm font-medium ${
-              tab === "uh" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600"
+              tab === "input" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600"
             }`}
           >
-            Ulangan Harian 1–6
+            Input Nilai
           </button>
           <button
             type="button"
@@ -305,7 +474,7 @@ export function GradesPage() {
               tab === "accumulation" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600"
             }`}
           >
-            Akumulasi
+            Rekap Nilai
           </button>
         </div>
       </div>
@@ -320,7 +489,7 @@ export function GradesPage() {
           <p className="font-semibold text-slate-900">Belum Ada Penugasan Mengajar</p>
           <p className="text-sm text-slate-500 max-w-md mx-auto">
             Anda belum memiliki penugasan mata pelajaran dan kelas yang aktif. Silakan hubungi Admin
-            untuk mengatur penugasan di menu Manajemen Akademik.
+            untuk mengatur penugasan di menu Pengajaran.
           </p>
         </div>
       ) : options && options.subjects.length === 0 ? (
@@ -328,7 +497,7 @@ export function GradesPage() {
           <BookOpen className="w-8 h-8 text-slate-400 mx-auto" />
           <p className="font-semibold text-slate-900">Belum Ada Mata Pelajaran Aktif</p>
           <p className="text-sm text-slate-500 max-w-md mx-auto">
-            Tambahkan mata pelajaran aktif di menu Manajemen Akademik sebelum mencatat nilai.
+            Tambahkan mata pelajaran aktif di menu Pengajaran sebelum mencatat nilai.
           </p>
         </div>
       ) : (
@@ -364,7 +533,7 @@ export function GradesPage() {
           )}
 
           {/* Filters */}
-          <div className="bg-white rounded-2xl border border-surface-border p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="bg-white rounded-2xl border border-surface-border p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
             <div>
               <label htmlFor="gr-subject" className="block text-xs font-medium text-slate-600 mb-1">
                 Mata Pelajaran
@@ -390,16 +559,30 @@ export function GradesPage() {
               </label>
               <select
                 id="gr-year"
-                value={academicYear}
+                value={effectiveYear}
                 onChange={(e) => setAcademicYear(e.target.value)}
                 className="w-full min-h-[42px] px-3 rounded-xl border border-slate-300 text-sm bg-white"
               >
-                <option value="">Semua Tahun Ajaran</option>
-                {options?.academic_years.map((yr) => (
+                {(options?.academic_years.length ? options.academic_years : [DEFAULT_ACADEMIC_YEAR]).map((yr) => (
                   <option key={yr} value={yr}>
                     {yr}
                   </option>
                 ))}
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="gr-semester" className="block text-xs font-medium text-slate-600 mb-1">
+                Semester
+              </label>
+              <select
+                id="gr-semester"
+                value={semester}
+                onChange={(e) => setSemester(Number(e.target.value) as 1 | 2)}
+                className="w-full min-h-[42px] px-3 rounded-xl border border-slate-300 text-sm bg-white"
+              >
+                <option value={1}>Semester 1</option>
+                <option value={2}>Semester 2</option>
               </select>
             </div>
 
@@ -440,6 +623,115 @@ export function GradesPage() {
             </div>
           </div>
 
+          {/* Subject Assessment Config Bar */}
+          {config && (
+            <div className="bg-white rounded-2xl border border-surface-border p-3.5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+                  <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-800 font-semibold">
+                    Jumlah UH: {config.uh_count}
+                  </span>
+                  {config.uh_weight !== null && config.uts_weight !== null && config.uas_weight !== null ? (
+                    <span className="px-2.5 py-1 rounded-lg bg-brand-50 text-brand-700 font-semibold">
+                      Bobot: UH {config.uh_weight}% • UTS {config.uts_weight}% • UAS {config.uas_weight}%
+                    </span>
+                  ) : (
+                    <span className="text-slate-500">Bobot nilai akhir belum diatur (opsional)</span>
+                  )}
+                </div>
+                {config.can_edit && (
+                  <button
+                    type="button"
+                    onClick={() => setConfigOpen((v) => !v)}
+                    className="min-h-[36px] px-3 rounded-xl border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700 flex items-center gap-1.5"
+                  >
+                    <Settings2 className="w-3.5 h-3.5" />
+                    <span>{configOpen ? "Tutup Pengaturan" : "Atur Jumlah UH"}</span>
+                  </button>
+                )}
+              </div>
+
+              {configOpen && config.can_edit && (
+                <form
+                  onSubmit={handleSaveConfig}
+                  className="pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-5 gap-3 items-end"
+                >
+                  <div>
+                    <label htmlFor="cfg-uh-count" className="block text-xs font-medium text-slate-600 mb-1">
+                      Jumlah UH (1–20)
+                    </label>
+                    <input
+                      id="cfg-uh-count"
+                      type="number"
+                      min={1}
+                      max={20}
+                      value={cfgUhCount}
+                      onChange={(e) => setCfgUhCount(e.target.value)}
+                      className="w-full min-h-[40px] px-3 rounded-xl border border-slate-300 text-sm"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="cfg-uh-w" className="block text-xs font-medium text-slate-600 mb-1">
+                      Bobot UH (%)
+                    </label>
+                    <input
+                      id="cfg-uh-w"
+                      type="number"
+                      min={0}
+                      max={100}
+                      value={cfgUhWeight}
+                      onChange={(e) => setCfgUhWeight(e.target.value)}
+                      placeholder="Opsional"
+                      className="w-full min-h-[40px] px-3 rounded-xl border border-slate-300 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="cfg-uts-w" className="block text-xs font-medium text-slate-600 mb-1">
+                      Bobot UTS (%)
+                    </label>
+                    <input
+                      id="cfg-uts-w"
+                      type="number"
+                      min={0}
+                      max={100}
+                      value={cfgUtsWeight}
+                      onChange={(e) => setCfgUtsWeight(e.target.value)}
+                      placeholder="Opsional"
+                      className="w-full min-h-[40px] px-3 rounded-xl border border-slate-300 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="cfg-uas-w" className="block text-xs font-medium text-slate-600 mb-1">
+                      Bobot UAS (%)
+                    </label>
+                    <input
+                      id="cfg-uas-w"
+                      type="number"
+                      min={0}
+                      max={100}
+                      value={cfgUasWeight}
+                      onChange={(e) => setCfgUasWeight(e.target.value)}
+                      placeholder="Opsional"
+                      className="w-full min-h-[40px] px-3 rounded-xl border border-slate-300 text-sm"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={savingConfig}
+                    className="min-h-[40px] px-4 rounded-xl bg-brand-600 hover:bg-brand-700 disabled:opacity-50 text-white text-sm font-semibold"
+                  >
+                    {savingConfig ? "Menyimpan..." : "Simpan Pengaturan"}
+                  </button>
+                  <p className="sm:col-span-5 text-[11px] text-slate-500">
+                    Catatan: Mengurangi jumlah UH hanya menyesuaikan tampilan penilaian; nilai UH lama tetap
+                    tersimpan aman di database.
+                  </p>
+                </form>
+              )}
+            </div>
+          )}
+
           {feedback && (
             <div
               role={feedback.type === "err" ? "alert" : "status"}
@@ -453,19 +745,22 @@ export function GradesPage() {
             </div>
           )}
 
-          {tab === "uh" ? (
+          {tab === "input" ? (
             <>
-              {/* UH 1-6 selector + Save Bar */}
+              {/* UH 1..N, UTS, UAS selector + Save Bar */}
               <div className="bg-white rounded-2xl border border-surface-border p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    {UH_NUMBERS.map((n) => (
+                    {uhNumbers.map((n) => (
                       <button
-                        key={n}
+                        key={`uh-${n}`}
                         type="button"
-                        onClick={() => setUhNumber(n)}
+                        onClick={() => {
+                          setAssessmentType("UH");
+                          setUhNumber(n);
+                        }}
                         className={`min-h-[40px] px-3.5 rounded-xl text-sm font-semibold border transition-colors ${
-                          uhNumber === n
+                          assessmentType === "UH" && uhNumber === n
                             ? "bg-brand-600 text-white border-brand-600"
                             : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
                         }`}
@@ -473,10 +768,32 @@ export function GradesPage() {
                         UH {n}
                       </button>
                     ))}
+                    <button
+                      type="button"
+                      onClick={() => setAssessmentType("UTS")}
+                      className={`min-h-[40px] px-3.5 rounded-xl text-sm font-semibold border transition-colors ${
+                        assessmentType === "UTS"
+                          ? "bg-indigo-600 text-white border-indigo-600"
+                          : "bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100"
+                      }`}
+                    >
+                      UTS
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAssessmentType("UAS")}
+                      className={`min-h-[40px] px-3.5 rounded-xl text-sm font-semibold border transition-colors ${
+                        assessmentType === "UAS"
+                          ? "bg-indigo-600 text-white border-indigo-600"
+                          : "bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100"
+                      }`}
+                    >
+                      UAS
+                    </button>
                   </div>
                   {activeSubject && (
                     <span className="px-2.5 py-1 rounded-lg bg-brand-50 text-brand-700 text-xs font-semibold">
-                      Mapel: {activeSubject.name}
+                      {activeSubject.name} • Sem {semester} ({effectiveYear})
                     </span>
                   )}
                 </div>
@@ -484,10 +801,10 @@ export function GradesPage() {
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-slate-100">
                   <div className="flex flex-wrap items-center gap-2 text-xs">
                     <span className="px-2.5 py-1 rounded-lg bg-green-100 text-green-800 font-semibold">
-                      Terisi: {uhSummary.filled}
+                      Terisi: {inputSummary.filled}
                     </span>
                     <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-semibold">
-                      Belum diisi: {uhSummary.unfilled}
+                      Belum diisi: {inputSummary.unfilled}
                     </span>
                     <span className="text-slate-500">
                       {dirty ? "• Perubahan belum disimpan" : "• Tersimpan"}
@@ -496,12 +813,12 @@ export function GradesPage() {
 
                   <button
                     type="button"
-                    disabled={!subjectId || loading || saving || hasValidationErrors || uhStudents.length === 0}
+                    disabled={!subjectId || loading || saving || hasValidationErrors || students.length === 0}
                     onClick={handleSave}
                     className="min-h-[42px] px-4 rounded-xl bg-brand-600 hover:bg-brand-700 disabled:opacity-50 text-white text-sm font-semibold flex items-center gap-1.5 self-start sm:self-auto"
                   >
                     <Save className="w-4 h-4" />
-                    <span>{saving ? "Menyimpan..." : `Simpan UH ${uhNumber}`}</span>
+                    <span>{saving ? "Menyimpan..." : `Simpan ${assessmentLabel}`}</span>
                   </button>
                 </div>
               </div>
@@ -510,13 +827,13 @@ export function GradesPage() {
                 <div className="bg-white rounded-2xl border border-surface-border p-8 text-center text-sm text-slate-500">
                   Memuat daftar siswa...
                 </div>
-              ) : uhStudents.length === 0 ? (
+              ) : students.length === 0 ? (
                 <div className="bg-white rounded-2xl border border-surface-border p-8 text-center text-sm text-slate-500">
                   Tidak ada siswa yang sesuai filter.
                 </div>
               ) : (
                 <div className="space-y-2">
-                  {uhStudents.map((s, idx) => {
+                  {students.map((s, idx) => {
                     const rawVal = draftInputs[s.student_id] ?? "";
                     const errText = validationErrors[s.student_id];
                     const isUnfilled = rawVal.trim() === "";
@@ -543,7 +860,7 @@ export function GradesPage() {
                               min={0}
                               max={100}
                               step={1}
-                              aria-label={`Nilai UH ${uhNumber} untuk ${s.student_name}`}
+                              aria-label={`Nilai ${assessmentLabel} untuk ${s.student_name}`}
                               value={rawVal}
                               onChange={(e) => handleScoreChange(s.student_id, e.target.value)}
                               placeholder="Belum diisi"
@@ -565,21 +882,22 @@ export function GradesPage() {
               )}
             </>
           ) : (
-            /* Akumulasi Tab */
+            /* Rekap Nilai Tab */
             <div className="bg-white rounded-2xl border border-surface-border overflow-hidden">
-              <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2">
+              <div className="px-4 py-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
                   <Award className="w-4 h-4 text-brand-600" />
                   <span>
-                    Akumulasi Nilai UH 1–6{activeSubject ? ` — ${activeSubject.name}` : ""}
+                    Rekap Nilai{activeSubject ? ` — ${activeSubject.name}` : ""} (Semester {semester}, TA{" "}
+                    {effectiveYear})
                   </span>
                 </h2>
-                <span className="text-xs text-slate-500">{accRows.length} siswa</span>
+                <span className="text-xs text-slate-500">{accData?.rows.length ?? 0} siswa</span>
               </div>
 
               {loading ? (
-                <p className="p-8 text-center text-sm text-slate-500">Memuat akumulasi nilai...</p>
-              ) : accRows.length === 0 ? (
+                <p className="p-8 text-center text-sm text-slate-500">Memuat rekap nilai...</p>
+              ) : !accData || accData.rows.length === 0 ? (
                 <p className="p-8 text-center text-sm text-slate-500">Tidak ada data siswa yang cocok.</p>
               ) : (
                 <div className="overflow-x-auto">
@@ -588,37 +906,53 @@ export function GradesPage() {
                       <tr>
                         <th className="p-3">Nama Siswa</th>
                         <th className="p-3">Kelas</th>
-                        <th className="p-3 text-center">UH 1</th>
-                        <th className="p-3 text-center">UH 2</th>
-                        <th className="p-3 text-center">UH 3</th>
-                        <th className="p-3 text-center">UH 4</th>
-                        <th className="p-3 text-center">UH 5</th>
-                        <th className="p-3 text-center">UH 6</th>
+                        {accUhNumbers.map((n) => (
+                          <th key={`th-uh-${n}`} className="p-3 text-center">
+                            UH {n}
+                          </th>
+                        ))}
                         <th className="p-3 text-center">Terisi</th>
-                        <th className="p-3 text-right">Rata-rata</th>
+                        <th className="p-3 text-right">Rata-rata UH</th>
+                        <th className="p-3 text-center">UTS</th>
+                        <th className="p-3 text-center">UAS</th>
+                        {hasWeights && <th className="p-3 text-right">Nilai Akhir</th>}
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {accRows.map((r) => (
+                      {accData.rows.map((r) => (
                         <tr key={r.student_id}>
-                          <td className="p-3 font-medium text-slate-900">{r.student_name}</td>
-                          <td className="p-3 text-slate-600 text-xs">{r.classroom_name}</td>
-                          <td className="p-3 text-center">{renderAccCell(r.uh1)}</td>
-                          <td className="p-3 text-center">{renderAccCell(r.uh2)}</td>
-                          <td className="p-3 text-center">{renderAccCell(r.uh3)}</td>
-                          <td className="p-3 text-center">{renderAccCell(r.uh4)}</td>
-                          <td className="p-3 text-center">{renderAccCell(r.uh5)}</td>
-                          <td className="p-3 text-center">{renderAccCell(r.uh6)}</td>
-                          <td className="p-3 text-center text-xs text-slate-600">{r.filled_count}/6</td>
+                          <td className="p-3 font-medium text-slate-900 whitespace-nowrap">{r.student_name}</td>
+                          <td className="p-3 text-slate-600 text-xs whitespace-nowrap">{r.classroom_name}</td>
+                          {accUhNumbers.map((n) => (
+                            <td key={`td-${r.student_id}-${n}`} className="p-3 text-center">
+                              {renderAccCell(r.uh_scores[String(n)])}
+                            </td>
+                          ))}
+                          <td className="p-3 text-center text-xs text-slate-600">
+                            {r.uh_filled_count}/{accData.uh_count}
+                          </td>
                           <td className="p-3 text-right">
-                            {r.average !== null ? (
+                            {r.uh_average !== null ? (
                               <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-brand-50 text-brand-700">
-                                {r.average}
+                                {r.uh_average}
                               </span>
                             ) : (
-                              <span className="text-xs text-slate-400 italic">Belum ada</span>
+                              <span className="text-xs text-slate-400 italic">-</span>
                             )}
                           </td>
+                          <td className="p-3 text-center">{renderAccCell(r.uts_score)}</td>
+                          <td className="p-3 text-center">{renderAccCell(r.uas_score)}</td>
+                          {hasWeights && (
+                            <td className="p-3 text-right">
+                              {r.final_score !== null ? (
+                                <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-50 text-indigo-700">
+                                  {r.final_score}
+                                </span>
+                              ) : (
+                                <span className="text-xs text-slate-400 italic">-</span>
+                              )}
+                            </td>
+                          )}
                         </tr>
                       ))}
                     </tbody>
