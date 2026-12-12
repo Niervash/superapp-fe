@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { ApiError, apiRequest, isNetworkError } from "./api";
+import { ApiError, apiRequest, isNetworkError, pingServer } from "./api";
 import {
   SyncConflictItem,
   SyncMutationType,
@@ -37,6 +37,8 @@ interface OfflineSyncContextValue {
   lastSyncAt: number | null;
   lastSyncMessage: string | null;
   prefetching: boolean;
+  checkingConnection: boolean;
+  checkConnection: () => Promise<boolean>;
   syncNow: () => Promise<void>;
   enqueueOfflineMutation: (input: EnqueueInput) => Promise<SyncQueueItem>;
   resolveConflict: (clientMutationId: string, choice: "local" | "server") => Promise<void>;
@@ -56,6 +58,7 @@ export function OfflineSyncProvider({ children }: { children: React.ReactNode })
   const [queue, setQueue] = useState<SyncQueueItem[]>([]);
   const [syncing, setSyncing] = useState(false);
   const [prefetching, setPrefetching] = useState(false);
+  const [checkingConnection, setCheckingConnection] = useState(false);
   const [lastSyncAt, setLastSyncAt] = useState<number | null>(null);
   const [lastSyncMessage, setLastSyncMessage] = useState<string | null>(null);
   const [otherUsersPending, setOtherUsersPending] = useState<{ count: number; userNames: string[] }>({
@@ -102,6 +105,29 @@ export function OfflineSyncProvider({ children }: { children: React.ReactNode })
     setAutoSyncState(enabled);
     await setOfflineMeta("auto_sync_enabled", enabled);
   }, []);
+
+  const checkConnection = useCallback(async (): Promise<boolean> => {
+    if (checkingConnection) return isOnline;
+    setCheckingConnection(true);
+    try {
+      const browserOnline = typeof navigator === "undefined" ? true : navigator.onLine;
+      if (!browserOnline) {
+        setIsOnline(false);
+        setLastSyncMessage("Perangkat masih offline (tidak ada jaringan).");
+        return false;
+      }
+      const reachable = await pingServer();
+      setIsOnline(reachable);
+      setLastSyncMessage(
+        reachable
+          ? "Koneksi terhubung (Online)."
+          : "Masih offline atau server belum dapat dijangkau."
+      );
+      return reachable;
+    } finally {
+      setCheckingConnection(false);
+    }
+  }, [checkingConnection, isOnline]);
 
   const syncNow = useCallback(async () => {
     if (!user || syncingRef.current) return;
@@ -371,6 +397,8 @@ export function OfflineSyncProvider({ children }: { children: React.ReactNode })
     lastSyncAt,
     lastSyncMessage,
     prefetching,
+    checkingConnection,
+    checkConnection,
     syncNow,
     enqueueOfflineMutation,
     resolveConflict,

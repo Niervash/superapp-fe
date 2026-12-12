@@ -7,7 +7,14 @@ interface SyncStatusButtonProps {
 }
 
 export function SyncStatusButton({ onClick, compact = false }: SyncStatusButtonProps) {
-  const { isOnline, syncStatus, pendingCount, actionRequiredCount } = useOfflineSync();
+  const {
+    isOnline,
+    syncStatus,
+    pendingCount,
+    actionRequiredCount,
+    checkingConnection,
+    checkConnection,
+  } = useOfflineSync();
 
   const totalBadge = pendingCount + actionRequiredCount;
 
@@ -30,34 +37,46 @@ export function SyncStatusButton({ onClick, compact = false }: SyncStatusButtonP
       : "bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200";
 
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`min-h-[36px] px-2.5 py-1.5 rounded-full border text-xs font-semibold flex items-center gap-1.5 transition-colors shrink-0 ${pillColor}`}
-      title={`Koneksi: ${isOnline ? "Online" : "Offline"} | Status: ${syncLabel}`}
-    >
-      {isOnline ? (
-        <Wifi className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-      ) : (
-        <WifiOff className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-      )}
-      {!compact && <span className="hidden xl:inline">{isOnline ? "Online" : "Offline"} •</span>}
-      {syncStatus === "syncing" ? (
-        <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" />
-      ) : syncStatus === "action_required" ? (
-        <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-      ) : syncStatus === "pending" ? (
-        <CloudOff className="w-3.5 h-3.5 shrink-0" />
-      ) : (
-        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-      )}
-      <span className={compact ? "hidden sm:inline" : ""}>{syncLabel}</span>
-      {compact && totalBadge > 0 && (
-        <span className="px-1.5 py-0.5 rounded-full bg-white/80 text-[10px] font-bold">
-          {totalBadge}
-        </span>
-      )}
-    </button>
+    <div className="flex items-center gap-1 shrink-0">
+      <button
+        type="button"
+        onClick={onClick}
+        className={`min-h-[36px] px-2.5 py-1.5 rounded-full border text-xs font-semibold flex items-center gap-1.5 transition-colors shrink-0 ${pillColor}`}
+        title={`Koneksi: ${isOnline ? "Online" : "Offline"} | Status: ${syncLabel}`}
+      >
+        {isOnline ? (
+          <Wifi className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+        ) : (
+          <WifiOff className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+        )}
+        {!compact && <span className="hidden xl:inline">{isOnline ? "Online" : "Offline"} •</span>}
+        {syncStatus === "syncing" ? (
+          <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" />
+        ) : syncStatus === "action_required" ? (
+          <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+        ) : syncStatus === "pending" ? (
+          <CloudOff className="w-3.5 h-3.5 shrink-0" />
+        ) : (
+          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+        )}
+        <span className={compact ? "hidden sm:inline" : ""}>{syncLabel}</span>
+        {compact && totalBadge > 0 && (
+          <span className="px-1.5 py-0.5 rounded-full bg-white/80 text-[10px] font-bold">
+            {totalBadge}
+          </span>
+        )}
+      </button>
+      <button
+        type="button"
+        onClick={() => checkConnection()}
+        disabled={checkingConnection}
+        aria-label="Refresh cek koneksi"
+        title="Refresh cek apakah sudah Online atau masih Offline"
+        className="w-9 h-9 rounded-full border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 flex items-center justify-center transition-colors disabled:opacity-50 shrink-0"
+      >
+        <RefreshCw className={`w-3.5 h-3.5 ${checkingConnection ? "animate-spin text-brand-600" : ""}`} />
+      </button>
+    </div>
   );
 }
 
@@ -76,6 +95,8 @@ export function SyncManagerModal({ open, onClose }: SyncManagerModalProps) {
     otherUsersPending,
     lastSyncMessage,
     prefetching,
+    checkingConnection,
+    checkConnection,
     syncNow,
     resolveConflict,
     retryMutation,
@@ -155,7 +176,16 @@ export function SyncManagerModal({ open, onClose }: SyncManagerModalProps) {
               </span>
             </label>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => checkConnection()}
+                disabled={checkingConnection}
+                className="min-h-[36px] px-3 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-1.5 disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${checkingConnection ? "animate-spin" : ""}`} />
+                <span>{checkingConnection ? "Mengecek..." : "Cek Koneksi"}</span>
+              </button>
               <button
                 type="button"
                 onClick={() => prefetchNow()}

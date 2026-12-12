@@ -32,6 +32,8 @@ export function AppShell() {
     pendingCount,
     actionRequiredCount,
     otherUsersPending,
+    checkingConnection,
+    checkConnection,
     syncNow,
   } = useOfflineSync();
   const navigate = useNavigate();
@@ -184,6 +186,14 @@ export function AppShell() {
             Mode Offline aktif — perubahan Absensi &amp; Rekap Nilai disimpan di antrean lokal dan akan
             disinkronkan saat koneksi kembali.
           </span>
+          <button
+            type="button"
+            onClick={() => checkConnection()}
+            disabled={checkingConnection}
+            className="px-2.5 py-1 rounded-full bg-amber-200/80 hover:bg-amber-300/80 text-amber-950 text-xs font-semibold transition-colors disabled:opacity-50"
+          >
+            {checkingConnection ? "Mengecek..." : "Refresh Cek Koneksi"}
+          </button>
         </div>
       )}
 
