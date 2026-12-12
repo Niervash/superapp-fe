@@ -95,6 +95,7 @@ export function SyncManagerModal({ open, onClose }: SyncManagerModalProps) {
     otherUsersPending,
     lastSyncMessage,
     prefetching,
+    offlineSummary,
     checkingConnection,
     checkConnection,
     syncNow,
@@ -159,6 +160,20 @@ export function SyncManagerModal({ open, onClose }: SyncManagerModalProps) {
               {lastSyncMessage}
             </div>
           )}
+
+          <div className="rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 py-2.5 text-xs text-slate-600 flex flex-wrap items-center justify-between gap-2">
+            <span>
+              Cache offline lokal:{" "}
+              <strong className="text-slate-900">
+                {offlineSummary.classrooms} kelas, {offlineSummary.subjects} mapel
+              </strong>
+            </span>
+            {offlineSummary.updatedAt && (
+              <span className="text-[11px] text-slate-500">
+                Disiapkan: {new Date(offlineSummary.updatedAt).toLocaleTimeString("id-ID")}
+              </span>
+            )}
+          </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-3.5">
             <label className="flex items-center gap-2.5 cursor-pointer select-none">

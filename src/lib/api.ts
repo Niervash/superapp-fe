@@ -56,11 +56,22 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
     headers.set("Content-Type", "application/json");
   }
 
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    headers,
-    credentials: "include",
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, {
+      ...options,
+      headers,
+      credentials: "include",
+    });
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("superapp:network-status", { detail: true }));
+    }
+  } catch (err) {
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("superapp:network-status", { detail: false }));
+    }
+    throw err;
+  }
 
   if (!res.ok) {
     let msg = `Terjadi kesalahan (${res.status})`;

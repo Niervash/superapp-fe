@@ -37,6 +37,7 @@ interface OfflineSyncContextValue {
   lastSyncAt: number | null;
   lastSyncMessage: string | null;
   prefetching: boolean;
+  offlineSummary: { classrooms: number; subjects: number; updatedAt: number | null };
   checkingConnection: boolean;
   checkConnection: () => Promise<boolean>;
   syncNow: () => Promise<void>;
@@ -61,6 +62,11 @@ export function OfflineSyncProvider({ children }: { children: React.ReactNode })
   const [checkingConnection, setCheckingConnection] = useState(false);
   const [lastSyncAt, setLastSyncAt] = useState<number | null>(null);
   const [lastSyncMessage, setLastSyncMessage] = useState<string | null>(null);
+  const [offlineSummary, setOfflineSummary] = useState<{
+    classrooms: number;
+    subjects: number;
+    updatedAt: number | null;
+  }>({ classrooms: 0, subjects: 0, updatedAt: null });
   const [otherUsersPending, setOtherUsersPending] = useState<{ count: number; userNames: string[] }>({
     count: 0,
     userNames: [],
@@ -87,17 +93,34 @@ export function OfflineSyncProvider({ children }: { children: React.ReactNode })
   }, []);
 
   useEffect(() => {
+    if (!user) {
+      setOfflineSummary({ classrooms: 0, subjects: 0, updatedAt: null });
+      return;
+    }
+    getOfflineMeta<{ classrooms: number; subjects: number; updatedAt: number | null }>(
+      `offline_summary_${user.id}`,
+      { classrooms: 0, subjects: 0, updatedAt: null }
+    ).then(setOfflineSummary);
+  }, [user]);
+
+  useEffect(() => {
     refreshQueue();
   }, [refreshQueue]);
 
   useEffect(() => {
     const onOnline = () => setIsOnline(true);
     const onOffline = () => setIsOnline(false);
+    const onNetworkStatus = (event: Event) => {
+      const online = Boolean((event as CustomEvent<boolean>).detail);
+      setIsOnline(online);
+    };
     window.addEventListener("online", onOnline);
     window.addEventListener("offline", onOffline);
+    window.addEventListener("superapp:network-status", onNetworkStatus);
     return () => {
       window.removeEventListener("online", onOnline);
       window.removeEventListener("offline", onOffline);
+      window.removeEventListener("superapp:network-status", onNetworkStatus);
     };
   }, []);
 
@@ -308,8 +331,14 @@ export function OfflineSyncProvider({ children }: { children: React.ReactNode })
   );
 
   const prefetchNow = useCallback(async () => {
-    if (!user || !isOnline || prefetching) return;
+    if (!user || prefetching) return;
+    if (!isOnline) {
+      setLastSyncMessage("Tidak bisa menyiapkan data offline karena perangkat sedang offline.");
+      return;
+    }
     setPrefetching(true);
+    let cachedClassrooms = 0;
+    let cachedSubjects = 0;
     try {
       const now = new Date();
       const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(
@@ -338,6 +367,7 @@ export function OfflineSyncProvider({ children }: { children: React.ReactNode })
               classroom_name: daily.classroom_name || cls.name,
             }))
           );
+          cachedClassrooms += 1;
         } catch {
           // skip individual failure
         }
@@ -350,43 +380,63 @@ export function OfflineSyncProvider({ children }: { children: React.ReactNode })
       await setCachedData(user.id, "grades:options", gradeOpts);
       const activeYear = gradeOpts.academic_years[0] || "2026/2027";
       for (const subj of gradeOpts.subjects.slice(0, 10)) {
-        for (const sem of [1, 2]) {
-          try {
-            const cfg = await apiRequest(
-              `/grades/config?subject_id=${encodeURIComponent(subj.id)}&academic_year=${encodeURIComponent(activeYear)}&semester=${sem}`
-            );
-            await setCachedData(user.id, `grades:config:${subj.id}:${activeYear}:${sem}`, cfg);
-          } catch {
-            // skip
+        try {
+          for (const sem of [1, 2]) {
+            try {
+              const cfg = await apiRequest(
+                `/grades/config?subject_id=${encodeURIComponent(subj.id)}&academic_year=${encodeURIComponent(activeYear)}&semester=${sem}`
+              );
+              await setCachedData(user.id, `grades:config:${subj.id}:${activeYear}:${sem}`, cfg);
+            } catch {
+              // skip
+            }
+            try {
+              const fcfg = await apiRequest(
+                `/grades/formative/config?subject_id=${encodeURIComponent(subj.id)}&academic_year=${encodeURIComponent(activeYear)}&semester=${sem}`
+              );
+              await setCachedData(
+                user.id,
+                `grades:formative:config:${subj.id}:${activeYear}:${sem}`,
+                fcfg
+              );
+            } catch {
+              // skip
+            }
           }
           try {
-            const fcfg = await apiRequest(
-              `/grades/formative/config?subject_id=${encodeURIComponent(subj.id)}&academic_year=${encodeURIComponent(activeYear)}&semester=${sem}`
+            const uh1 = await apiRequest(
+              `/grades/assessment?subject_id=${encodeURIComponent(subj.id)}&academic_year=${encodeURIComponent(activeYear)}&semester=1&assessment_type=UH&uh_number=1`
             );
             await setCachedData(
               user.id,
-              `grades:formative:config:${subj.id}:${activeYear}:${sem}`,
-              fcfg
+              `grades:assessment:${subj.id}:${activeYear}:1:UH:1:all`,
+              uh1
             );
           } catch {
             // skip
           }
-        }
-        try {
-          const uh1 = await apiRequest(
-            `/grades/assessment?subject_id=${encodeURIComponent(subj.id)}&academic_year=${encodeURIComponent(activeYear)}&semester=1&assessment_type=UH&uh_number=1`
-          );
-          await setCachedData(
-            user.id,
-            `grades:assessment:${subj.id}:${activeYear}:1:UH:1:all`,
-            uh1
-          );
+          cachedSubjects += 1;
         } catch {
           // skip
         }
       }
-    } catch {
-      // ignore prefetch errors
+
+      const summary = {
+        classrooms: cachedClassrooms,
+        subjects: cachedSubjects,
+        updatedAt: Date.now(),
+      };
+      setOfflineSummary(summary);
+      await setOfflineMeta(`offline_summary_${user.id}`, summary);
+      setLastSyncMessage(
+        `Data offline siap: ${cachedClassrooms} kelas dan ${cachedSubjects} mata pelajaran tersimpan di perangkat.`
+      );
+    } catch (err) {
+      setLastSyncMessage(
+        err instanceof Error
+          ? `Gagal menyiapkan data offline: ${err.message}`
+          : "Gagal menyiapkan data offline."
+      );
     } finally {
       setPrefetching(false);
     }
@@ -427,6 +477,7 @@ export function OfflineSyncProvider({ children }: { children: React.ReactNode })
     lastSyncAt,
     lastSyncMessage,
     prefetching,
+    offlineSummary,
     checkingConnection,
     checkConnection,
     syncNow,

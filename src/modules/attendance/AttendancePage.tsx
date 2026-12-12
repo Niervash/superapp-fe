@@ -87,6 +87,7 @@ export function AttendancePage() {
     let active = true;
     async function loadOpts() {
       try {
+        if (!isOnline) throw new TypeError("Offline");
         const res = await apiRequest<AttendanceOptionsResponse>("/attendance/options");
         if (!active) return;
         await setCachedData(user!.id, "attendance:options", res);
