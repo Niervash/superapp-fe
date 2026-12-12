@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "../components/AppShell";
 import { AttendancePage } from "../modules/attendance/AttendancePage";
 import { AuthProvider, UserRole, useAuth } from "../modules/auth/AuthContext";
+import { OfflineSyncProvider } from "../lib/offlineSync";
 import { LoginPage } from "../modules/auth/LoginPage";
 import { HomePage } from "../modules/home/HomePage";
 import { GradesPage } from "../modules/grades/GradesPage";
@@ -39,7 +40,8 @@ function RequireRole({
 export function App() {
   return (
     <AuthProvider>
-      <BrowserRouter>
+      <OfflineSyncProvider>
+        <BrowserRouter>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route
@@ -74,6 +76,7 @@ export function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>
+      </OfflineSyncProvider>
     </AuthProvider>
   );
 }

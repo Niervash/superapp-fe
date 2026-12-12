@@ -18,16 +18,28 @@ import {
   WifiOff,
 } from "lucide-react";
 import { usePwaInstall } from "../lib/usePwaInstall";
+import { useOfflineSync } from "../lib/offlineSync";
 import { useAuth } from "../modules/auth/AuthContext";
 import { PwaInstallBanner, PwaInstallModal } from "./PwaInstallControls";
+import { SyncManagerModal, SyncStatusButton } from "./SyncStatusControls";
 
 export function AppShell() {
   const { user, logout } = useAuth();
+  const {
+    isOnline,
+    syncStatus,
+    queue,
+    pendingCount,
+    actionRequiredCount,
+    otherUsersPending,
+    syncNow,
+  } = useOfflineSync();
   const navigate = useNavigate();
   const location = useLocation();
-  const [online, setOnline] = useState(typeof navigator !== "undefined" ? navigator.onLine : true);
   const [menuQuery, setMenuQuery] = useState("");
   const [installModalOpen, setInstallModalOpen] = useState(false);
+  const [syncModalOpen, setSyncModalOpen] = useState(false);
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [akademikOpen, setAkademikOpen] = useState(false);
   const akademikRef = useRef<HTMLDivElement>(null);
   const {
@@ -68,18 +80,17 @@ export function AppShell() {
     }
   }
 
-  useEffect(() => {
-    const onOnline = () => setOnline(true);
-    const onOffline = () => setOnline(false);
-    window.addEventListener("online", onOnline);
-    window.addEventListener("offline", onOffline);
-    return () => {
-      window.removeEventListener("online", onOnline);
-      window.removeEventListener("offline", onOffline);
-    };
-  }, []);
-
   async function handleLogout() {
+    if (queue.length > 0) {
+      setLogoutConfirmOpen(true);
+      return;
+    }
+    await logout();
+    navigate("/login");
+  }
+
+  async function confirmForceLogout() {
+    setLogoutConfirmOpen(false);
     await logout();
     navigate("/login");
   }
@@ -163,13 +174,28 @@ export function AppShell() {
         onDismiss={dismissBanner}
       />
 
-      {!online && (
+      {!isOnline && (
         <div
           role="status"
-          className="bg-amber-100 border-b border-amber-300 text-amber-900 px-4 py-2 text-sm flex items-center justify-center gap-2"
+          className="bg-amber-100 border-b border-amber-300 text-amber-900 px-4 py-2 text-xs sm:text-sm flex flex-wrap items-center justify-center gap-2"
         >
           <WifiOff className="w-4 h-4 shrink-0" />
-          <span>Tidak ada koneksi internet. Pastikan jaringan terhubung sebelum menyimpan.</span>
+          <span>
+            Mode Offline aktif — perubahan Absensi &amp; Rekap Nilai disimpan di antrean lokal dan akan
+            disinkronkan saat koneksi kembali.
+          </span>
+        </div>
+      )}
+
+      {otherUsersPending.count > 0 && (
+        <div
+          role="status"
+          className="bg-indigo-50 border-b border-indigo-200 text-indigo-900 px-4 py-2 text-xs flex items-center justify-center gap-2"
+        >
+          <span>
+            Info perangkat bersama: ada {otherUsersPending.count} perubahan offline belum tersinkron dari
+            akun <strong>{otherUsersPending.userNames.join(", ")}</strong> (tetap disimpan aman).
+          </span>
         </div>
       )}
 
@@ -284,6 +310,7 @@ export function AppShell() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <SyncStatusButton onClick={() => setSyncModalOpen(true)} />
             {!isInstalled && (
               <button
                 type="button"
@@ -372,11 +399,12 @@ export function AppShell() {
             )}
           </div>
 
+          <SyncStatusButton onClick={() => setSyncModalOpen(true)} compact />
           {!isInstalled && (
-            <button
-              type="button"
-              onClick={handleInstallClick}
-              aria-label="Install aplikasi"
+              <button
+                type="button"
+                onClick={handleInstallClick}
+                aria-label="Install aplikasi"
               title="Install ke Layar Utama"
               className="w-10 h-10 rounded-full bg-indigo-50 text-indigo-600 hover:bg-indigo-100 flex items-center justify-center shrink-0"
             >
@@ -433,6 +461,60 @@ export function AppShell() {
         isMobile={isMobile}
         onClose={() => setInstallModalOpen(false)}
       />
+
+      <SyncManagerModal open={syncModalOpen} onClose={() => setSyncModalOpen(false)} />
+
+      {logoutConfirmOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Konfirmasi Keluar"
+        >
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md p-5 space-y-4">
+            <h2 className="text-base font-bold text-slate-900">
+              Masih Ada Perubahan Belum Disinkronkan
+            </h2>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Anda masih memiliki <strong>{pendingCount + actionRequiredCount}</strong> perubahan lokal
+              (status:{" "}
+              <strong>
+                {syncStatus === "action_required" ? "Perlu tindakan" : "Menunggu sinkronisasi"}
+              </strong>
+              ). Antrean lokal Anda akan tetap disimpan aman di perangkat ini jika Anda keluar, namun
+              disarankan menyinkronkan terlebih dahulu jika sedang online.
+            </p>
+            <div className="flex flex-wrap justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setLogoutConfirmOpen(false)}
+                className="min-h-[38px] px-3.5 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Batal
+              </button>
+              {isOnline && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setLogoutConfirmOpen(false);
+                    await syncNow();
+                  }}
+                  className="min-h-[38px] px-3.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold"
+                >
+                  Sinkronkan Sekarang
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={confirmForceLogout}
+                className="min-h-[38px] px-3.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold"
+              >
+                Tetap Keluar (Simpan Antrean)
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

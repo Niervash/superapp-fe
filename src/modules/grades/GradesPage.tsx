@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Award, BookOpen, Save, Search, Settings2 } from "lucide-react";
-import { apiRequest, ApiError } from "../../lib/api";
+import { apiRequest, ApiError, isNetworkError } from "../../lib/api";
+import { getCachedData, setCachedData } from "../../lib/offlineDb";
+import { useOfflineSync } from "../../lib/offlineSync";
+import { useAuth } from "../auth/AuthContext";
 
 type AssessmentType = "UH" | "UTS" | "UAS" | "UAS_PRACTICE" | "PUNCTUALITY";
 type GradeTab = "input" | "formative" | "accumulation";
@@ -53,6 +56,7 @@ interface AssessmentStudentRow {
   classroom_id: string;
   classroom_name: string;
   score: number | null;
+  updated_at?: string | null;
 }
 
 interface AssessmentGradesResponse {
@@ -91,6 +95,7 @@ interface FormativeStudentRow {
   classroom_id: string;
   classroom_name: string;
   scores: Record<string, number | null>;
+  updated_at_map?: Record<string, string | null>;
   filled_count: number;
   unit_average: number | null;
 }
@@ -146,6 +151,8 @@ const DEFAULT_UNIT_COUNT = 4;
 const DEFAULT_FORMATIVE_COUNT = 4;
 
 export function GradesPage() {
+  const { user } = useAuth();
+  const { isOnline, queue, enqueueOfflineMutation } = useOfflineSync();
   const [tab, setTab] = useState<GradeTab>("input");
   const [assessmentType, setAssessmentType] = useState<AssessmentType>("UH");
   const [uhNumber, setUhNumber] = useState<number>(1);
@@ -197,7 +204,9 @@ export function GradesPage() {
       const params = new URLSearchParams();
       if (academicYear) params.set("academic_year", academicYear);
       const query = params.toString();
+      if (!isOnline) throw new TypeError("Offline");
       const res = await apiRequest<GradeOptionsResponse>(`/grades/options${query ? `?${query}` : ""}`);
+      if (user) await setCachedData(user.id, "grades:options", res);
       setOptions(res);
 
       setAcademicYear((prev) => {
@@ -209,15 +218,24 @@ export function GradesPage() {
         return res.subjects[0]?.id ?? "";
       });
     } catch (err) {
-      setOptions(null);
-      setFeedback({
-        type: "err",
-        text: err instanceof ApiError ? err.message : "Gagal memuat daftar mata pelajaran dan kelas.",
-      });
+      const cached = user ? await getCachedData<GradeOptionsResponse>(user.id, "grades:options") : null;
+      if (cached) {
+        setOptions(cached);
+        setAcademicYear((prev) => prev || cached.academic_years[0] || DEFAULT_ACADEMIC_YEAR);
+        setSubjectId((prev) =>
+          prev && cached.subjects.some((s) => s.id === prev) ? prev : cached.subjects[0]?.id ?? ""
+        );
+      } else {
+        setOptions(null);
+        setFeedback({
+          type: "err",
+          text: err instanceof ApiError ? err.message : "Gagal memuat daftar mata pelajaran dan kelas.",
+        });
+      }
     } finally {
       setOptionsLoading(false);
     }
-  }, [academicYear]);
+  }, [academicYear, isOnline, user]);
 
   useEffect(() => {
     loadOptions();
@@ -248,13 +266,8 @@ export function GradesPage() {
       setConfig(null);
       return;
     }
-    try {
-      const params = new URLSearchParams({
-        subject_id: subjectId,
-        academic_year: effectiveYear,
-        semester: String(semester),
-      });
-      const res = await apiRequest<SubjectAssessmentConfig>(`/grades/config?${params.toString()}`);
+    const cacheKey = `grades:config:${subjectId}:${effectiveYear}:${semester}`;
+    const applyCfg = (res: SubjectAssessmentConfig) => {
       setConfig(res);
       const safeUnitCount = res.unit_count ?? DEFAULT_UNIT_COUNT;
       setCfgUhCount(String(res.uh_count ?? DEFAULT_UH_COUNT));
@@ -270,10 +283,24 @@ export function GradesPage() {
       setCfgPunctualityWeight(res.punctuality_weight != null ? String(res.punctuality_weight) : "");
       setUhNumber((prev) => (prev > res.uh_count ? res.uh_count : prev));
       setUnitNumber((prev) => (prev > safeUnitCount ? safeUnitCount : prev));
+    };
+
+    try {
+      if (!isOnline) throw new TypeError("Offline");
+      const params = new URLSearchParams({
+        subject_id: subjectId,
+        academic_year: effectiveYear,
+        semester: String(semester),
+      });
+      const res = await apiRequest<SubjectAssessmentConfig>(`/grades/config?${params.toString()}`);
+      if (user) await setCachedData(user.id, cacheKey, res);
+      applyCfg(res);
     } catch {
-      setConfig(null);
+      const cached = user ? await getCachedData<SubjectAssessmentConfig>(user.id, cacheKey) : null;
+      if (cached) applyCfg(cached);
+      else setConfig(null);
     }
-  }, [subjectId, effectiveYear, semester]);
+  }, [subjectId, effectiveYear, semester, isOnline, user]);
 
   useEffect(() => {
     loadConfig();
@@ -284,22 +311,30 @@ export function GradesPage() {
       setFormativeConfig(null);
       return;
     }
+    const cacheKey = `grades:formative:config:${subjectId}:${effectiveYear}:${semester}`;
+    const applyFmtCfg = (res: FormativeConfigResponse) => {
+      setFormativeConfig(res);
+      setCfgFmtUnitCount(String(res.unit_count));
+      const activeUnit = res.units.find((u) => u.unit_number === Math.min(unitNumber, res.unit_count));
+      setCfgFmtCount(String(activeUnit?.formative_count ?? DEFAULT_FORMATIVE_COUNT));
+      setUnitNumber((prev) => (prev > res.unit_count ? res.unit_count : prev));
+    };
     try {
+      if (!isOnline) throw new TypeError("Offline");
       const params = new URLSearchParams({
         subject_id: subjectId,
         academic_year: effectiveYear,
         semester: String(semester),
       });
       const res = await apiRequest<FormativeConfigResponse>(`/grades/formative/config?${params.toString()}`);
-      setFormativeConfig(res);
-      setCfgFmtUnitCount(String(res.unit_count));
-      const activeUnit = res.units.find((u) => u.unit_number === Math.min(unitNumber, res.unit_count));
-      setCfgFmtCount(String(activeUnit?.formative_count ?? DEFAULT_FORMATIVE_COUNT));
-      setUnitNumber((prev) => (prev > res.unit_count ? res.unit_count : prev));
+      if (user) await setCachedData(user.id, cacheKey, res);
+      applyFmtCfg(res);
     } catch {
-      setFormativeConfig(null);
+      const cached = user ? await getCachedData<FormativeConfigResponse>(user.id, cacheKey) : null;
+      if (cached) applyFmtCfg(cached);
+      else setFormativeConfig(null);
     }
-  }, [subjectId, effectiveYear, semester, unitNumber]);
+  }, [subjectId, effectiveYear, semester, unitNumber, isOnline, user]);
 
   useEffect(() => {
     if (tab === "formative") {
@@ -321,8 +356,48 @@ export function GradesPage() {
     }
     setLoading(true);
     setFeedback(null);
+    const targetUh = assessmentType === "UH" ? Math.min(uhNumber, uhCount) : null;
+    const cacheKey = `grades:assessment:${subjectId}:${effectiveYear}:${semester}:${assessmentType}:${targetUh ?? "none"}:${classroomId || "all"}`;
+
+    const applyRes = (res: AssessmentGradesResponse, fromCache: boolean) => {
+      const qLower = search.trim().toLowerCase();
+      const filtered = qLower
+        ? res.students.filter((s) => s.student_name.toLowerCase().includes(qLower))
+        : res.students;
+      setStudents(filtered);
+      const initial: Record<string, string> = {};
+      filtered.forEach((s) => {
+        initial[s.student_id] = s.score !== null ? String(s.score) : "";
+      });
+      const matchingQueued = queue.filter(
+        (qItem) =>
+          qItem.type === "grade_assessment_batch" &&
+          qItem.payload.subject_id === subjectId &&
+          qItem.payload.academic_year === effectiveYear &&
+          qItem.payload.semester === semester &&
+          qItem.payload.assessment_type === assessmentType &&
+          (targetUh === null || qItem.payload.uh_number === targetUh)
+      );
+      for (const mut of matchingQueued) {
+        const recs = (mut.payload.records as Array<{ student_id: string; score: number | null }>) || [];
+        for (const r of recs) {
+          if (r.student_id in initial) {
+            initial[r.student_id] = r.score !== null ? String(r.score) : "";
+          }
+        }
+      }
+      setDraftInputs(initial);
+      setDirty(false);
+      if (fromCache && matchingQueued.length > 0) {
+        setFeedback({
+          type: "ok",
+          text: "Menampilkan nilai offline beserta perubahan lokal yang menunggu sinkronisasi.",
+        });
+      }
+    };
+
     try {
-      const targetUh = assessmentType === "UH" ? Math.min(uhNumber, uhCount) : null;
+      if (!isOnline) throw new TypeError("Offline");
       const params = new URLSearchParams({
         subject_id: subjectId,
         academic_year: effectiveYear,
@@ -334,23 +409,30 @@ export function GradesPage() {
       if (search.trim()) params.set("q", search.trim());
 
       const res = await apiRequest<AssessmentGradesResponse>(`/grades/assessment?${params.toString()}`);
-      setStudents(res.students);
-      const initial: Record<string, string> = {};
-      res.students.forEach((s) => {
-        initial[s.student_id] = s.score !== null ? String(s.score) : "";
-      });
-      setDraftInputs(initial);
-      setDirty(false);
+      if (user && !search.trim()) {
+        await setCachedData(user.id, cacheKey, res);
+      }
+      applyRes(res, false);
     } catch (err) {
-      setStudents([]);
-      setFeedback({
-        type: "err",
-        text: err instanceof ApiError ? err.message : "Gagal memuat nilai.",
-      });
+      const cached = user ? await getCachedData<AssessmentGradesResponse>(user.id, cacheKey) : null;
+      if (cached) {
+        applyRes(cached, true);
+      } else {
+        setStudents([]);
+        setFeedback({
+          type: "err",
+          text:
+            !isOnline || isNetworkError(err)
+              ? "Data nilai ini belum tersedia offline. Buka saat online untuk menyimpannya secara lokal."
+              : err instanceof ApiError
+              ? err.message
+              : "Gagal memuat nilai.",
+        });
+      }
     } finally {
       setLoading(false);
     }
-  }, [subjectId, effectiveYear, semester, assessmentType, uhNumber, uhCount, classroomId, search]);
+  }, [subjectId, effectiveYear, semester, assessmentType, uhNumber, uhCount, classroomId, search, isOnline, user, queue]);
 
   const loadAccumulation = useCallback(async () => {
     if (!subjectId) {
@@ -359,7 +441,9 @@ export function GradesPage() {
     }
     setLoading(true);
     setFeedback(null);
+    const cacheKey = `grades:accumulation:${subjectId}:${effectiveYear}:${semester}:${classroomId || "all"}`;
     try {
+      if (!isOnline) throw new TypeError("Offline");
       const params = new URLSearchParams({
         subject_id: subjectId,
         academic_year: effectiveYear,
@@ -369,17 +453,33 @@ export function GradesPage() {
       if (search.trim()) params.set("q", search.trim());
 
       const res = await apiRequest<AccumulationResponse>(`/grades/accumulation?${params.toString()}`);
+      if (user && !search.trim()) await setCachedData(user.id, cacheKey, res);
       setAccData(res);
     } catch (err) {
-      setAccData(null);
-      setFeedback({
-        type: "err",
-        text: err instanceof ApiError ? err.message : "Gagal memuat rekap nilai.",
-      });
+      const cached = user ? await getCachedData<AccumulationResponse>(user.id, cacheKey) : null;
+      if (cached) {
+        const qLower = search.trim().toLowerCase();
+        setAccData(
+          qLower
+            ? { ...cached, rows: cached.rows.filter((r) => r.student_name.toLowerCase().includes(qLower)) }
+            : cached
+        );
+      } else {
+        setAccData(null);
+        setFeedback({
+          type: "err",
+          text:
+            !isOnline || isNetworkError(err)
+              ? "Rekap Nilai Akhir belum tersedia offline. Buka saat online untuk menyimpannya."
+              : err instanceof ApiError
+              ? err.message
+              : "Gagal memuat rekap nilai.",
+        });
+      }
     } finally {
       setLoading(false);
     }
-  }, [subjectId, effectiveYear, semester, classroomId, search]);
+  }, [subjectId, effectiveYear, semester, classroomId, search, isOnline, user]);
 
   const loadFormativeGrades = useCallback(async () => {
     if (!subjectId) {
@@ -390,8 +490,57 @@ export function GradesPage() {
     }
     setLoading(true);
     setFeedback(null);
+    const targetUnit = Math.min(unitNumber, unitCount);
+    const cacheKey = `grades:formative:scores:${subjectId}:${effectiveYear}:${semester}:${targetUnit}:${classroomId || "all"}`;
+
+    const applyFmtRes = (res: FormativeGradesResponse, fromCache: boolean) => {
+      const qLower = search.trim().toLowerCase();
+      const filteredStudents = qLower
+        ? res.students.filter((s) => s.student_name.toLowerCase().includes(qLower))
+        : res.students;
+      setFormativeData({ ...res, students: filteredStudents });
+      const initial: Record<string, Record<string, string>> = {};
+      filteredStudents.forEach((s) => {
+        const rowMap: Record<string, string> = {};
+        for (let i = 1; i <= res.formative_count; i += 1) {
+          const val = s.scores[String(i)];
+          rowMap[String(i)] = val !== null && val !== undefined ? String(val) : "";
+        }
+        initial[s.student_id] = rowMap;
+      });
+      const matchingQueued = queue.filter(
+        (qItem) =>
+          qItem.type === "grade_formative_batch" &&
+          qItem.payload.subject_id === subjectId &&
+          qItem.payload.academic_year === effectiveYear &&
+          qItem.payload.semester === semester &&
+          qItem.payload.unit_number === targetUnit
+      );
+      for (const mut of matchingQueued) {
+        const recs =
+          (mut.payload.records as Array<{
+            student_id: string;
+            formative_number: number;
+            score: number | null;
+          }>) || [];
+        for (const r of recs) {
+          if (initial[r.student_id]) {
+            initial[r.student_id][String(r.formative_number)] = r.score !== null ? String(r.score) : "";
+          }
+        }
+      }
+      setFormativeDrafts(initial);
+      setFormativeDirty(false);
+      if (fromCache && matchingQueued.length > 0) {
+        setFeedback({
+          type: "ok",
+          text: "Menampilkan nilai formatif offline beserta perubahan lokal yang menunggu sinkronisasi.",
+        });
+      }
+    };
+
     try {
-      const targetUnit = Math.min(unitNumber, unitCount);
+      if (!isOnline) throw new TypeError("Offline");
       const params = new URLSearchParams({
         subject_id: subjectId,
         unit_number: String(targetUnit),
@@ -402,33 +551,30 @@ export function GradesPage() {
       if (search.trim()) params.set("q", search.trim());
 
       const res = await apiRequest<FormativeGradesResponse>(`/grades/formative?${params.toString()}`);
-      setFormativeData(res);
-      const initial: Record<string, Record<string, string>> = {};
-      res.students.forEach((s) => {
-        const rowMap: Record<string, string> = {};
-        for (let i = 1; i <= res.formative_count; i += 1) {
-          const val = s.scores[String(i)];
-          rowMap[String(i)] = val !== null && val !== undefined ? String(val) : "";
-        }
-        initial[s.student_id] = rowMap;
-      });
-      setFormativeDrafts(initial);
-      setFormativeDirty(false);
+      if (user && !search.trim()) await setCachedData(user.id, cacheKey, res);
+      applyFmtRes(res, false);
     } catch (err) {
-      setFormativeData(null);
-      const isMissingEndpoint = err instanceof ApiError && err.status === 404;
-      setFeedback({
-        type: "err",
-        text: isMissingEndpoint
-          ? "Endpoint Nilai Formatif belum tersedia di server backend yang aktif. Pastikan backend terbaru sudah dijalankan atau di-deploy."
-          : err instanceof ApiError
+      const cached = user ? await getCachedData<FormativeGradesResponse>(user.id, cacheKey) : null;
+      if (cached) {
+        applyFmtRes(cached, true);
+      } else {
+        setFormativeData(null);
+        const isMissingEndpoint = err instanceof ApiError && err.status === 404;
+        setFeedback({
+          type: "err",
+          text: isMissingEndpoint
+            ? "Endpoint Nilai Formatif belum tersedia di server backend yang aktif. Pastikan backend terbaru sudah dijalankan atau di-deploy."
+            : !isOnline || isNetworkError(err)
+            ? "Data nilai formatif ini belum tersedia offline. Buka saat online untuk menyimpannya secara lokal."
+            : err instanceof ApiError
             ? err.message
             : "Gagal memuat nilai formatif.",
-      });
+        });
+      }
     } finally {
       setLoading(false);
     }
-  }, [subjectId, unitNumber, unitCount, effectiveYear, semester, classroomId, search]);
+  }, [subjectId, unitNumber, unitCount, effectiveYear, semester, classroomId, search, isOnline, user, queue]);
 
   useEffect(() => {
     if (!subjectId) return;
@@ -481,37 +627,69 @@ export function GradesPage() {
     if (!subjectId || hasValidationErrors || students.length === 0) return;
     setSaving(true);
     setFeedback(null);
+    const targetUh = assessmentType === "UH" ? Math.min(uhNumber, uhCount) : null;
+    const records = students.map((s) => {
+      const raw = (draftInputs[s.student_id] ?? "").trim();
+      return {
+        student_id: s.student_id,
+        score: raw === "" ? null : Number(raw),
+        base_updated_at: s.updated_at ?? null,
+      };
+    });
+    const mapelLabel = activeSubject ? activeSubject.name : "Mapel";
+    const payload = {
+      subject_id: subjectId,
+      academic_year: effectiveYear,
+      semester,
+      assessment_type: assessmentType,
+      uh_number: targetUh,
+      records,
+    };
+
     try {
-      const records = students.map((s) => {
-        const raw = (draftInputs[s.student_id] ?? "").trim();
-        return {
-          student_id: s.student_id,
-          score: raw === "" ? null : Number(raw),
-        };
-      });
+      if (!isOnline) {
+        await enqueueOfflineMutation({
+          type: "grade_assessment_batch",
+          label: `Nilai ${assessmentLabel} ${mapelLabel} (Sem ${semester})`,
+          endpoint: "/grades/assessment/batch",
+          payload,
+        });
+        setDirty(false);
+        setFeedback({
+          type: "ok",
+          text: `Mode Offline: Nilai ${assessmentLabel} (${mapelLabel}) disimpan ke antrean lokal.`,
+        });
+        return;
+      }
 
       await apiRequest("/grades/assessment/batch", {
         method: "PUT",
-        body: JSON.stringify({
-          subject_id: subjectId,
-          academic_year: effectiveYear,
-          semester,
-          assessment_type: assessmentType,
-          uh_number: assessmentType === "UH" ? Math.min(uhNumber, uhCount) : null,
-          records,
-        }),
+        body: JSON.stringify(payload),
       });
       setDirty(false);
-      const mapelLabel = activeSubject ? ` (${activeSubject.name})` : "";
       setFeedback({
         type: "ok",
-        text: `Nilai ${assessmentLabel} Semester ${semester}${mapelLabel} untuk ${records.length} siswa berhasil disimpan.`,
+        text: `Nilai ${assessmentLabel} Semester ${semester} (${mapelLabel}) untuk ${records.length} siswa berhasil disimpan.`,
       });
     } catch (err) {
-      setFeedback({
-        type: "err",
-        text: err instanceof ApiError ? err.message : "Gagal menyimpan nilai.",
-      });
+      if (isNetworkError(err)) {
+        await enqueueOfflineMutation({
+          type: "grade_assessment_batch",
+          label: `Nilai ${assessmentLabel} ${mapelLabel} (Sem ${semester})`,
+          endpoint: "/grades/assessment/batch",
+          payload,
+        });
+        setDirty(false);
+        setFeedback({
+          type: "ok",
+          text: `Koneksi terputus: Nilai ${assessmentLabel} (${mapelLabel}) disimpan ke antrean lokal.`,
+        });
+      } else {
+        setFeedback({
+          type: "err",
+          text: err instanceof ApiError ? err.message : "Gagal menyimpan nilai.",
+        });
+      }
     } finally {
       setSaving(false);
     }
@@ -556,42 +734,78 @@ export function GradesPage() {
     if (!subjectId || !formativeData || hasFormativeValidationErrors || formativeData.students.length === 0) return;
     setSaving(true);
     setFeedback(null);
+    const records: {
+      student_id: string;
+      formative_number: number;
+      score: number | null;
+      base_updated_at: string | null;
+    }[] = [];
+    formativeData.students.forEach((s) => {
+      const row = formativeDrafts[s.student_id] ?? {};
+      for (let i = 1; i <= formativeData.formative_count; i += 1) {
+        const raw = (row[String(i)] ?? "").trim();
+        records.push({
+          student_id: s.student_id,
+          formative_number: i,
+          score: raw === "" ? null : Number(raw),
+          base_updated_at: s.updated_at_map?.[String(i)] ?? null,
+        });
+      }
+    });
+    const mapelLabel = activeSubject ? activeSubject.name : "Mapel";
+    const payload = {
+      subject_id: subjectId,
+      academic_year: effectiveYear,
+      semester,
+      unit_number: formativeData.unit_number,
+      records,
+    };
+
     try {
-      const records: { student_id: string; formative_number: number; score: number | null }[] = [];
-      formativeData.students.forEach((s) => {
-        const row = formativeDrafts[s.student_id] ?? {};
-        for (let i = 1; i <= formativeData.formative_count; i += 1) {
-          const raw = (row[String(i)] ?? "").trim();
-          records.push({
-            student_id: s.student_id,
-            formative_number: i,
-            score: raw === "" ? null : Number(raw),
-          });
-        }
-      });
+      if (!isOnline) {
+        await enqueueOfflineMutation({
+          type: "grade_formative_batch",
+          label: `Formatif Unit ${formativeData.unit_number} ${mapelLabel} (Sem ${semester})`,
+          endpoint: "/grades/formative/batch",
+          payload,
+        });
+        setFormativeDirty(false);
+        setFeedback({
+          type: "ok",
+          text: `Mode Offline: Nilai Formatif Unit ${formativeData.unit_number} (${mapelLabel}) disimpan ke antrean lokal.`,
+        });
+        return;
+      }
 
       await apiRequest("/grades/formative/batch", {
         method: "PUT",
-        body: JSON.stringify({
-          subject_id: subjectId,
-          academic_year: effectiveYear,
-          semester,
-          unit_number: formativeData.unit_number,
-          records,
-        }),
+        body: JSON.stringify(payload),
       });
       setFormativeDirty(false);
       await loadFormativeGrades();
-      const mapelLabel = activeSubject ? ` (${activeSubject.name})` : "";
       setFeedback({
         type: "ok",
-        text: `Nilai Formatif Unit ${formativeData.unit_number} Semester ${semester}${mapelLabel} berhasil disimpan.`,
+        text: `Nilai Formatif Unit ${formativeData.unit_number} Semester ${semester} (${mapelLabel}) berhasil disimpan.`,
       });
     } catch (err) {
-      setFeedback({
-        type: "err",
-        text: err instanceof ApiError ? err.message : "Gagal menyimpan nilai formatif.",
-      });
+      if (isNetworkError(err)) {
+        await enqueueOfflineMutation({
+          type: "grade_formative_batch",
+          label: `Formatif Unit ${formativeData.unit_number} ${mapelLabel} (Sem ${semester})`,
+          endpoint: "/grades/formative/batch",
+          payload,
+        });
+        setFormativeDirty(false);
+        setFeedback({
+          type: "ok",
+          text: `Koneksi terputus: Nilai Formatif Unit ${formativeData.unit_number} (${mapelLabel}) disimpan ke antrean lokal.`,
+        });
+      } else {
+        setFeedback({
+          type: "err",
+          text: err instanceof ApiError ? err.message : "Gagal menyimpan nilai formatif.",
+        });
+      }
     } finally {
       setSaving(false);
     }

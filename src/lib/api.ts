@@ -16,10 +16,17 @@ export function setStoredToken(token: string | null): void {
 
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  data?: unknown;
+  constructor(status: number, message: string, data?: unknown) {
     super(message);
     this.status = status;
+    this.data = data;
   }
+}
+
+export function isNetworkError(err: unknown): boolean {
+  if (err instanceof ApiError) return false;
+  return err instanceof TypeError || (err instanceof Error && /network|fetch|offline/i.test(err.message));
 }
 
 export async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
@@ -40,13 +47,20 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
 
   if (!res.ok) {
     let msg = `Terjadi kesalahan (${res.status})`;
+    let data: unknown = undefined;
     try {
-      const data = await res.json();
-      if (typeof data.detail === "string") msg = data.detail;
+      data = await res.json();
+      const rec = data as { detail?: unknown };
+      if (typeof rec.detail === "string") {
+        msg = rec.detail;
+      } else if (rec.detail && typeof rec.detail === "object" && "message" in rec.detail) {
+        const dMsg = (rec.detail as { message?: unknown }).message;
+        if (typeof dMsg === "string") msg = dMsg;
+      }
     } catch {
       // ignore non-json error body
     }
-    throw new ApiError(res.status, msg);
+    throw new ApiError(res.status, msg, data);
   }
 
   if (res.status === 204) return undefined as T;

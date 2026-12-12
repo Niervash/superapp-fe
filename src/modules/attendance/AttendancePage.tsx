@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { Calendar, CheckCheck, Save, Search } from "lucide-react";
-import { apiRequest, ApiError } from "../../lib/api";
+import { apiRequest, ApiError, isNetworkError } from "../../lib/api";
+import { getCachedData, setCachedData } from "../../lib/offlineDb";
+import { useOfflineSync } from "../../lib/offlineSync";
 import { AttendanceStatus, STATUS_META } from "../../components/StatusBadge";
+import { useAuth } from "../auth/AuthContext";
 
 interface Classroom {
   id: string;
@@ -23,6 +26,7 @@ interface DailyStudent {
   student_name: string;
   status: AttendanceStatus | null;
   note: string | null;
+  updated_at?: string | null;
 }
 
 interface DailyResponse {
@@ -73,40 +77,123 @@ export function AttendancePage() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
+  const { user } = useAuth();
+  const { isOnline, queue, enqueueOfflineMutation } = useOfflineSync();
   const selectedYear = Number(selectedDate.slice(0, 4));
   const selectedMonth = Number(selectedDate.slice(5, 7));
 
   useEffect(() => {
-    apiRequest<AttendanceOptionsResponse>("/attendance/options")
-      .then((res) => {
+    if (!user) return;
+    let active = true;
+    async function loadOpts() {
+      try {
+        const res = await apiRequest<AttendanceOptionsResponse>("/attendance/options");
+        if (!active) return;
+        await setCachedData(user!.id, "attendance:options", res);
         setUserRole(res.role);
         setHasAssignment(res.has_assignment);
         setClassrooms(res.classrooms);
-        if (res.classrooms.length > 0) setClassroomId(res.classrooms[0].id);
+        if (res.classrooms.length > 0) setClassroomId((prev) => prev || res.classrooms[0].id);
         else setClassroomId("");
-      })
-      .catch((err) => setFeedback({ type: "err", text: err.message }))
-      .finally(() => setLoading(false));
-  }, []);
+      } catch (err) {
+        if (!active) return;
+        const cached = await getCachedData<AttendanceOptionsResponse>(user!.id, "attendance:options");
+        if (cached) {
+          setUserRole(cached.role);
+          setHasAssignment(cached.has_assignment);
+          setClassrooms(cached.classrooms);
+          if (cached.classrooms.length > 0) setClassroomId((prev) => prev || cached.classrooms[0].id);
+          else setClassroomId("");
+        } else {
+          setFeedback({
+            type: "err",
+            text: err instanceof Error ? err.message : "Gagal memuat daftar kelas.",
+          });
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    loadOpts();
+    return () => {
+      active = false;
+    };
+  }, [user]);
 
   useEffect(() => {
-    if (!classroomId) return;
+    if (!classroomId || !user) return;
+    let active = true;
     setLoading(true);
     setFeedback(null);
-    apiRequest<DailyResponse>(`/attendance/daily?classroom_id=${classroomId}&date=${selectedDate}`)
-      .then((data) => {
-        setStudents(data.students);
-        const initial: Record<string, AttendanceStatus | null> = {};
-        data.students.forEach((s) => {
-          initial[s.student_id] = s.status;
+    const cacheKey = `attendance:daily:${classroomId}:${selectedDate}`;
+
+    function applyDaily(data: DailyResponse, fromOfflineCache: boolean) {
+      if (!active) return;
+      setStudents(data.students);
+      const initial: Record<string, AttendanceStatus | null> = {};
+      data.students.forEach((s) => {
+        initial[s.student_id] = s.status;
+      });
+      // Overlay any pending local mutations for this classroom + date
+      const matchingQueued = queue.filter(
+        (q) =>
+          q.type === "attendance_batch" &&
+          q.payload.classroom_id === classroomId &&
+          q.payload.attendance_date === selectedDate
+      );
+      for (const mut of matchingQueued) {
+        const recs = (mut.payload.records as Array<{ student_id: string; status: AttendanceStatus }>) || [];
+        for (const r of recs) {
+          initial[r.student_id] = r.status;
+        }
+      }
+      setDraftStatuses(initial);
+      setIsSavedOnServer(data.is_saved);
+      setDirty(false);
+      if (fromOfflineCache && matchingQueued.length > 0) {
+        setFeedback({
+          type: "ok",
+          text: "Menampilkan data offline beserta perubahan lokal yang menunggu sinkronisasi.",
         });
-        setDraftStatuses(initial);
-        setIsSavedOnServer(data.is_saved);
-        setDirty(false);
-      })
-      .catch((err) => setFeedback({ type: "err", text: err.message }))
-      .finally(() => setLoading(false));
-  }, [classroomId, selectedDate]);
+      }
+    }
+
+    async function loadDaily() {
+      try {
+        if (!isOnline) throw new TypeError("Offline");
+        const data = await apiRequest<DailyResponse>(
+          `/attendance/daily?classroom_id=${classroomId}&date=${selectedDate}`
+        );
+        await setCachedData(user!.id, cacheKey, data);
+        applyDaily(data, false);
+      } catch (err) {
+        const cached = await getCachedData<DailyResponse>(user!.id, cacheKey);
+        if (cached) {
+          applyDaily(cached, true);
+        } else {
+          if (!active) return;
+          setStudents([]);
+          setDraftStatuses({});
+          setFeedback({
+            type: "err",
+            text:
+              !isOnline || isNetworkError(err)
+                ? "Data kelas/tanggal ini belum tersedia offline. Buka saat online untuk menyimpannya secara lokal."
+                : err instanceof Error
+                ? err.message
+                : "Gagal memuat data absensi.",
+          });
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+
+    loadDaily();
+    return () => {
+      active = false;
+    };
+  }, [classroomId, selectedDate, user, isOnline]);
 
   useEffect(() => {
     if (!classroomId || tab !== "monthly") return;
@@ -153,30 +240,80 @@ export function AttendancePage() {
     setConfirmOpen(false);
     setSaving(true);
     setFeedback(null);
-    try {
-      const records = students
-        .filter((s) => draftStatuses[s.student_id] !== null && draftStatuses[s.student_id] !== undefined)
-        .map((s) => ({
-          student_id: s.student_id,
-          status: draftStatuses[s.student_id] as AttendanceStatus,
+    const records = students
+      .filter((s) => draftStatuses[s.student_id] !== null && draftStatuses[s.student_id] !== undefined)
+      .map((s) => ({
+        student_id: s.student_id,
+        status: draftStatuses[s.student_id] as AttendanceStatus,
+        base_updated_at: s.updated_at ?? null,
+      }));
+
+    const clsName = classrooms.find((c) => c.id === classroomId)?.name || "Kelas";
+    const batchPayload = {
+      classroom_id: classroomId,
+      attendance_date: selectedDate,
+      records,
+    };
+
+    const updateLocalCache = async () => {
+      if (!user) return;
+      const cacheKey = `attendance:daily:${classroomId}:${selectedDate}`;
+      const existing = await getCachedData<DailyResponse>(user.id, cacheKey);
+      if (existing) {
+        const statusMap = new Map(records.map((r) => [r.student_id, r.status]));
+        const nextStudents = existing.students.map((st) => ({
+          ...st,
+          status: statusMap.get(st.student_id) ?? st.status,
         }));
+        await setCachedData(user.id, cacheKey, { ...existing, students: nextStudents });
+      }
+    };
+
+    try {
+      if (!isOnline) {
+        await enqueueOfflineMutation({
+          type: "attendance_batch",
+          label: `Absensi ${clsName} (${selectedDate})`,
+          endpoint: "/attendance/batch",
+          payload: batchPayload,
+        });
+        await updateLocalCache();
+        setDirty(false);
+        setFeedback({
+          type: "ok",
+          text: `Mode Offline: Absensi ${records.length} siswa disimpan ke antrean lokal dan akan disinkronkan saat koneksi kembali.`,
+        });
+        return;
+      }
 
       await apiRequest("/attendance/batch", {
         method: "PUT",
-        body: JSON.stringify({
-          classroom_id: classroomId,
-          attendance_date: selectedDate,
-          records,
-        }),
+        body: JSON.stringify(batchPayload),
       });
+      await updateLocalCache();
       setDirty(false);
       setIsSavedOnServer(true);
       setFeedback({ type: "ok", text: `Absensi untuk ${records.length} siswa berhasil disimpan.` });
     } catch (err) {
-      setFeedback({
-        type: "err",
-        text: err instanceof ApiError ? err.message : "Gagal menyimpan absensi.",
-      });
+      if (isNetworkError(err)) {
+        await enqueueOfflineMutation({
+          type: "attendance_batch",
+          label: `Absensi ${clsName} (${selectedDate})`,
+          endpoint: "/attendance/batch",
+          payload: batchPayload,
+        });
+        await updateLocalCache();
+        setDirty(false);
+        setFeedback({
+          type: "ok",
+          text: `Koneksi terputus: Absensi ${records.length} siswa disimpan ke antrean lokal.`,
+        });
+      } else {
+        setFeedback({
+          type: "err",
+          text: err instanceof ApiError ? err.message : "Gagal menyimpan absensi.",
+        });
+      }
     } finally {
       setSaving(false);
     }
