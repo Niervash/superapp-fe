@@ -5,9 +5,24 @@ import "./styles/index.css";
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/sw.js").catch(() => {
-      // Abaikan jika registrasi SW gagal (mis. mode dev non-HTTPS selain localhost)
-    });
+    if (import.meta.env.PROD) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {
+        // Abaikan jika registrasi SW gagal (mis. mode dev non-HTTPS selain localhost)
+      });
+    } else {
+      navigator.serviceWorker.getRegistrations().then((registrations) => {
+        registrations.forEach((registration) => {
+          registration.unregister();
+        });
+      });
+      if ("caches" in window) {
+        caches.keys().then((keys) => {
+          keys
+            .filter((key) => key.startsWith("superapp-pwa-"))
+            .forEach((key) => caches.delete(key));
+        });
+      }
+    }
   });
 }
 

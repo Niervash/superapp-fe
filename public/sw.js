@@ -1,4 +1,4 @@
-const CACHE_NAME = "superapp-pwa-v1";
+const CACHE_NAME = "superapp-pwa-v2";
 const APP_SHELL = [
   "/",
   "/index.html",
@@ -33,9 +33,18 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(request.url);
 
-  // Never intercept cross-origin requests or API endpoints
+  // Never intercept cross-origin requests, API endpoints, or Vite dev/module URLs
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/api/") || url.pathname === "/api") return;
+  if (
+    url.pathname.startsWith("/src/") ||
+    url.pathname.startsWith("/node_modules/") ||
+    url.pathname.startsWith("/@") ||
+    url.searchParams.has("v") ||
+    url.searchParams.has("t")
+  ) {
+    return;
+  }
 
   // Navigation requests: network-first, fallback to cached index.html for SPA offline support
   if (request.mode === "navigate") {
