@@ -165,24 +165,56 @@ export function AttendancePage() {
           `/attendance/daily?classroom_id=${classroomId}&date=${selectedDate}`
         );
         await setCachedData(user!.id, cacheKey, data);
+        await setCachedData(
+          user!.id,
+          `students:roster:${classroomId}`,
+          data.students.map((s) => ({
+            student_id: s.student_id,
+            student_name: s.student_name,
+            classroom_id: classroomId,
+            classroom_name: data.classroom_name,
+          }))
+        );
         applyDaily(data, false);
       } catch (err) {
         const cached = await getCachedData<DailyResponse>(user!.id, cacheKey);
         if (cached) {
           applyDaily(cached, true);
         } else {
-          if (!active) return;
-          setStudents([]);
-          setDraftStatuses({});
-          setFeedback({
-            type: "err",
-            text:
-              !isOnline || isNetworkError(err)
-                ? "Data kelas/tanggal ini belum tersedia offline. Buka saat online untuk menyimpannya secara lokal."
-                : err instanceof Error
-                ? err.message
-                : "Gagal memuat data absensi.",
-          });
+          const roster = await getCachedData<
+            Array<{ student_id: string; student_name: string }>
+          >(user!.id, `students:roster:${classroomId}`);
+          if (roster && roster.length > 0) {
+            applyDaily(
+              {
+                classroom_id: classroomId,
+                classroom_name: classrooms.find((c) => c.id === classroomId)?.name || "",
+                attendance_date: selectedDate,
+                is_saved: false,
+                students: roster.map((r) => ({
+                  student_id: r.student_id,
+                  student_name: r.student_name,
+                  status: null,
+                  note: null,
+                  updated_at: null,
+                })),
+              },
+              true
+            );
+          } else {
+            if (!active) return;
+            setStudents([]);
+            setDraftStatuses({});
+            setFeedback({
+              type: "err",
+              text:
+                !isOnline || isNetworkError(err)
+                  ? "Data siswa kelas ini belum tersedia offline. Buka kelas ini sekali saat online atau klik 'Siapkan Data Offline'."
+                  : err instanceof Error
+                  ? err.message
+                  : "Gagal memuat data absensi.",
+            });
+          }
         }
       } finally {
         if (active) setLoading(false);

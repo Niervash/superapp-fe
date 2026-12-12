@@ -311,15 +311,33 @@ export function OfflineSyncProvider({ children }: { children: React.ReactNode })
     if (!user || !isOnline || prefetching) return;
     setPrefetching(true);
     try {
-      const today = new Date().toISOString().slice(0, 10);
-      const attOpts = await apiRequest<{ classrooms: Array<{ id: string }> }>("/attendance/options");
+      const now = new Date();
+      const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(
+        now.getDate()
+      ).padStart(2, "0")}`;
+
+      const attOpts = await apiRequest<{
+        classrooms: Array<{ id: string; name: string }>;
+      }>("/attendance/options");
       await setCachedData(user.id, "attendance:options", attOpts);
-      for (const cls of attOpts.classrooms.slice(0, 10)) {
+      for (const cls of attOpts.classrooms.slice(0, 15)) {
         try {
-          const daily = await apiRequest(
-            `/attendance/daily?classroom_id=${encodeURIComponent(cls.id)}&date=${today}`
-          );
+          const daily = await apiRequest<{
+            classroom_id: string;
+            classroom_name: string;
+            students: Array<{ student_id: string; student_name: string }>;
+          }>(`/attendance/daily?classroom_id=${encodeURIComponent(cls.id)}&date=${today}`);
           await setCachedData(user.id, `attendance:daily:${cls.id}:${today}`, daily);
+          await setCachedData(
+            user.id,
+            `students:roster:${cls.id}`,
+            daily.students.map((s) => ({
+              student_id: s.student_id,
+              student_name: s.student_name,
+              classroom_id: cls.id,
+              classroom_name: daily.classroom_name || cls.name,
+            }))
+          );
         } catch {
           // skip individual failure
         }
@@ -353,6 +371,18 @@ export function OfflineSyncProvider({ children }: { children: React.ReactNode })
           } catch {
             // skip
           }
+        }
+        try {
+          const uh1 = await apiRequest(
+            `/grades/assessment?subject_id=${encodeURIComponent(subj.id)}&academic_year=${encodeURIComponent(activeYear)}&semester=1&assessment_type=UH&uh_number=1`
+          );
+          await setCachedData(
+            user.id,
+            `grades:assessment:${subj.id}:${activeYear}:1:UH:1:all`,
+            uh1
+          );
+        } catch {
+          // skip
         }
       }
     } catch {
