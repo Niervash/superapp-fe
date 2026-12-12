@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Award, BookOpen, Save, Search, Settings2 } from "lucide-react";
 import { apiRequest, ApiError } from "../../lib/api";
 
-type AssessmentType = "UH" | "UTS" | "UAS" | "PUNCTUALITY";
+type AssessmentType = "UH" | "UTS" | "UAS" | "UAS_PRACTICE" | "PUNCTUALITY";
 type GradeTab = "input" | "formative" | "accumulation";
 
 interface SubjectOption {
@@ -36,6 +36,7 @@ interface SubjectAssessmentConfig {
   semester: number;
   uh_count: number;
   unit_count: number;
+  uas_practice_enabled: boolean;
   uh_weight: number | null;
   formative_weight: number | null;
   uts_weight: number | null;
@@ -116,6 +117,8 @@ interface AccumulationRow {
   unit_averages: Record<string, number | null>;
   formative_average: number | null;
   uts_score: number | null;
+  uas_written_score: number | null;
+  uas_practice_score: number | null;
   uas_score: number | null;
   punctuality_score: number | null;
   final_score: number | null;
@@ -128,6 +131,7 @@ interface AccumulationResponse {
   semester: number;
   uh_count: number;
   unit_count: number;
+  uas_practice_enabled: boolean;
   uh_weight: number | null;
   formative_weight: number | null;
   uts_weight: number | null;
@@ -159,6 +163,7 @@ export function GradesPage() {
   const [configOpen, setConfigOpen] = useState(false);
   const [cfgUhCount, setCfgUhCount] = useState("6");
   const [cfgUnitCount, setCfgUnitCount] = useState("4");
+  const [cfgUasPracticeEnabled, setCfgUasPracticeEnabled] = useState(false);
   const [cfgUhWeight, setCfgUhWeight] = useState("");
   const [cfgFormativeWeight, setCfgFormativeWeight] = useState("");
   const [cfgUtsWeight, setCfgUtsWeight] = useState("");
@@ -254,6 +259,10 @@ export function GradesPage() {
       const safeUnitCount = res.unit_count ?? DEFAULT_UNIT_COUNT;
       setCfgUhCount(String(res.uh_count ?? DEFAULT_UH_COUNT));
       setCfgUnitCount(String(safeUnitCount));
+      setCfgUasPracticeEnabled(Boolean(res.uas_practice_enabled));
+      if (!res.uas_practice_enabled) {
+        setAssessmentType((prev) => (prev === "UAS_PRACTICE" ? "UAS" : prev));
+      }
       setCfgUhWeight(res.uh_weight != null ? String(res.uh_weight) : "");
       setCfgFormativeWeight(res.formative_weight != null ? String(res.formative_weight) : "");
       setCfgUtsWeight(res.uts_weight != null ? String(res.uts_weight) : "");
@@ -711,6 +720,7 @@ export function GradesPage() {
           semester,
           uh_count: parsedUh,
           unit_count: parsedUnit,
+          uas_practice_enabled: cfgUasPracticeEnabled,
           uh_weight: uhW,
           formative_weight: fmtW,
           uts_weight: utsW,
@@ -719,6 +729,10 @@ export function GradesPage() {
         }),
       });
       setConfig(updated);
+      setCfgUasPracticeEnabled(Boolean(updated.uas_practice_enabled));
+      if (!updated.uas_practice_enabled) {
+        setAssessmentType((prev) => (prev === "UAS_PRACTICE" ? "UAS" : prev));
+      }
       setUhNumber((prev) => (prev > updated.uh_count ? updated.uh_count : prev));
       setUnitNumber((prev) => (prev > updated.unit_count ? updated.unit_count : prev));
       setConfigOpen(false);
@@ -962,6 +976,15 @@ export function GradesPage() {
                   <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-800 font-semibold">
                     Jumlah Unit: {config.unit_count ?? DEFAULT_UNIT_COUNT}
                   </span>
+                  <span
+                    className={`px-2.5 py-1 rounded-lg font-semibold ${
+                      config.uas_practice_enabled
+                        ? "bg-indigo-50 text-indigo-700"
+                        : "bg-slate-100 text-slate-700"
+                    }`}
+                  >
+                    {config.uas_practice_enabled ? "UAS: Tulis + Praktik" : "UAS: Tulis saja"}
+                  </span>
                   {config.uh_weight != null &&
                   config.formative_weight != null &&
                   config.uts_weight != null &&
@@ -1105,6 +1128,23 @@ export function GradesPage() {
                       {savingConfig ? "Menyimpan..." : "Simpan"}
                     </button>
                   </div>
+                  <div className="pt-1">
+                    <label className="inline-flex items-start gap-2.5 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={cfgUasPracticeEnabled}
+                        onChange={(e) => setCfgUasPracticeEnabled(e.target.checked)}
+                        className="mt-0.5 h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+                      />
+                      <span className="text-xs text-slate-700">
+                        <span className="font-semibold text-slate-900">Aktifkan UAS Praktik</span>{" "}
+                        <span className="text-slate-500">
+                          — Jika diaktifkan, UAS Akhir = (UAS Tulis + UAS Praktik) ÷ 2 (keduanya wajib diisi). Jika
+                          nonaktif, UAS Akhir menggunakan UAS Tulis saja.
+                        </span>
+                      </span>
+                    </label>
+                  </div>
                   <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
                     <span className="text-slate-500">
                       Catatan: Mengurangi jumlah UH/Unit hanya menyesuaikan tampilan; nilai lama tetap tersimpan aman di database.
@@ -1182,8 +1222,21 @@ export function GradesPage() {
                           : "bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100"
                       }`}
                     >
-                      UAS
+                      UAS Tulis
                     </button>
+                    {config?.uas_practice_enabled && (
+                      <button
+                        type="button"
+                        onClick={() => setAssessmentType("UAS_PRACTICE")}
+                        className={`min-h-[40px] px-3.5 rounded-xl text-sm font-semibold border transition-colors ${
+                          assessmentType === "UAS_PRACTICE"
+                            ? "bg-indigo-600 text-white border-indigo-600"
+                            : "bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100"
+                        }`}
+                      >
+                        UAS Praktik
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => setAssessmentType("PUNCTUALITY")}
@@ -1503,9 +1556,12 @@ export function GradesPage() {
                 <p className="font-semibold text-brand-900">Rumus &amp; Bobot Nilai Akhir</p>
                 <p>
                   Nilai Akhir = (Rata-rata UH × Bobot UH% + Rata-rata Formatif × Bobot Formatif% + UTS × Bobot UTS% +
-                  UAS × Bobot UAS% + Punctuality × Bobot Punctuality%) ÷ 100
+                  UAS Akhir × Bobot UAS% + Punctuality × Bobot Punctuality%) ÷ 100
                 </p>
                 <p className="text-slate-600">
+                  {accData?.uas_practice_enabled
+                    ? "Komponen UAS mapel ini menggunakan UAS Tulis + UAS Praktik: UAS Akhir = (UAS Tulis + UAS Praktik) ÷ 2 (keduanya wajib terisi). "
+                    : "Komponen UAS mapel ini menggunakan UAS Tulis saja sebagai UAS Akhir. "}
                   Nilai Formatif diambil otomatis dari rata-rata per Unit pada halaman <strong>Nilai Formatif</strong>.
                   {hasWeights && accData
                     ? ` Bobot aktif: UH ${accData.uh_weight}% • Formatif ${accData.formative_weight}% • UTS ${accData.uts_weight}% • UAS ${accData.uas_weight}% • Punctuality ${accData.punctuality_weight}% (Total 100%).`
@@ -1545,7 +1601,9 @@ export function GradesPage() {
                           <th className="p-3 text-right">Rata-rata UH</th>
                           <th className="p-3 text-right">Formatif</th>
                           <th className="p-3 text-center">UTS</th>
-                          <th className="p-3 text-center">UAS</th>
+                          <th className="p-3 text-center">UAS Tulis</th>
+                          {accData.uas_practice_enabled && <th className="p-3 text-center">UAS Praktik</th>}
+                          <th className="p-3 text-center">UAS Akhir</th>
                           <th className="p-3 text-center">Punctuality</th>
                           {hasWeights && <th className="p-3 text-right">Nilai Akhir</th>}
                         </tr>
@@ -1587,7 +1645,27 @@ export function GradesPage() {
                               )}
                             </td>
                             <td className="p-3 text-center">{renderAccCell(r.uts_score)}</td>
-                            <td className="p-3 text-center">{renderAccCell(r.uas_score)}</td>
+                            <td className="p-3 text-center">{renderAccCell(r.uas_written_score)}</td>
+                            {accData.uas_practice_enabled && (
+                              <td className="p-3 text-center">{renderAccCell(r.uas_practice_score)}</td>
+                            )}
+                            <td className="p-3 text-center">
+                              {r.uas_score !== null ? (
+                                <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-50 text-indigo-700">
+                                  {r.uas_score}
+                                </span>
+                              ) : accData.uas_practice_enabled &&
+                                (r.uas_written_score !== null || r.uas_practice_score !== null) ? (
+                                <span
+                                  className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-50 text-amber-700 whitespace-nowrap"
+                                  title="UAS Tulis dan UAS Praktik harus sama-sama diisi"
+                                >
+                                  Belum lengkap
+                                </span>
+                              ) : (
+                                <span className="text-xs text-slate-400 italic">-</span>
+                              )}
+                            </td>
                             <td className="p-3 text-center">{renderAccCell(r.punctuality_score)}</td>
                             {hasWeights && (
                               <td className="p-3 text-right">
