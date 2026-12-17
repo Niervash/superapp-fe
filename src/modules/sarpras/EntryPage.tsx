@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { ChevronRight, FileText, LogIn } from "lucide-react";
+import { ChevronRight, FileText, Hash, LogIn } from "lucide-react";
 
 export function EntryPage() {
   return (
@@ -46,6 +46,25 @@ export function EntryPage() {
               </span>
             </span>
             <ChevronRight className="w-5 h-5 text-slate-400 group-hover:text-rose-600 shrink-0" />
+          </Link>
+
+          <Link
+            to="/informasi-nomor-surat"
+            className="group flex items-center gap-4 rounded-2xl border border-surface-border bg-white p-4 shadow-sm hover:shadow-md hover:border-sky-400/50 transition-all active:scale-[0.99]"
+          >
+            <span className="w-12 h-12 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
+              <Hash className="w-6 h-6" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-base font-bold text-slate-900">
+                Lihat Informasi Nomor Surat
+              </span>
+              <span className="block text-xs text-slate-500 mt-0.5">
+                Tanpa perlu akun. Lihat nomor surat terbaru yang sudah diterbitkan
+                dan boleh dilihat publik.
+              </span>
+            </span>
+            <ChevronRight className="w-5 h-5 text-slate-400 group-hover:text-sky-600 shrink-0" />
           </Link>
         </div>
       </div>

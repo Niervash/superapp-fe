@@ -42,6 +42,7 @@ interface FormState {
   subject: string;
   status: ArsipStatus;
   document_access: DocumentAccess;
+  public_visible: boolean;
 }
 
 const ALLOWED_FILE_EXTENSIONS = /\.(pdf|doc|docx)$/i;
@@ -62,6 +63,7 @@ function initialForm(): FormState {
     subject: "",
     status: "Draft",
     document_access: "hanya_tu",
+    public_visible: false,
   };
 }
 
@@ -110,6 +112,7 @@ export function ArsipSuratFormPage() {
           subject: data.subject,
           status: data.status,
           document_access: data.document_access,
+          public_visible: data.public_visible,
         });
       })
       .catch((err) => {
@@ -315,6 +318,7 @@ export function ArsipSuratFormPage() {
     payload.append("subject", subject);
     payload.append("status", form.status);
     payload.append("document_access", form.document_access);
+    payload.append("public_visible", String(form.public_visible));
     if (selectedFile) payload.append("document", selectedFile);
 
     setSaving(true);
@@ -392,7 +396,7 @@ export function ArsipSuratFormPage() {
           </h1>
           <p className="text-sm text-slate-500 mt-1">
             {isEdit
-              ? "Perbarui tanggal, perihal, status, akses, atau dokumen surat tanpa mengubah nomor yang sudah tersimpan."
+              ? "Perbarui tanggal, perihal, status, akses, visibilitas publik, atau dokumen surat tanpa mengubah nomor yang sudah tersimpan."
               : "Pilih kategori surat, isi data surat, dan periksa pratinjau nomor sebelum disimpan."}
           </p>
         </div>
@@ -821,6 +825,38 @@ export function ArsipSuratFormPage() {
               <p className="text-[11px] text-slate-500 mt-1.5 leading-relaxed">
                 {selectedAccessDescription}
               </p>
+            </div>
+
+            <div className="sm:col-span-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+              <label
+                htmlFor="arsip-form-public-visible"
+                className="flex items-start gap-3 cursor-pointer"
+              >
+                <input
+                  id="arsip-form-public-visible"
+                  type="checkbox"
+                  checked={form.public_visible}
+                  onChange={(e) => {
+                    setForm((prev) => ({
+                      ...prev,
+                      public_visible: e.target.checked,
+                    }));
+                    setFormError(null);
+                  }}
+                  disabled={saving}
+                  className="mt-0.5 h-4 w-4 rounded border-slate-300 text-teal-600 focus:ring-teal-500"
+                />
+                <span>
+                  <span className="block text-sm font-semibold text-slate-800">
+                    Tampilkan informasi di halaman publik
+                  </span>
+                  <span className="block text-xs text-slate-500 mt-0.5 leading-relaxed">
+                    Hanya nomor, tanggal, perihal, kategori, jenjang, klasifikasi, dan
+                    status yang dapat dilihat pengunjung setelah surat berstatus
+                    Diterbitkan. Dokumen tidak pernah ditampilkan di halaman publik.
+                  </span>
+                </span>
+              </label>
             </div>
           </div>
 

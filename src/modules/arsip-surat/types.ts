@@ -41,6 +41,7 @@ export interface ArsipSurat {
   subject: string;
   status: ArsipStatus;
   document_access: DocumentAccess;
+  public_visible: boolean;
   has_document: boolean;
   document_original_name: string | null;
   document_content_type: string | null;
@@ -48,6 +49,18 @@ export interface ArsipSurat {
   issued_at: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface PublicArsipSurat {
+  letter_number: string;
+  letter_date: string;
+  subject: string;
+  category_name: string | null;
+  category_code: string | null;
+  jenjang: Jenjang | null;
+  classification: Classification | null;
+  classification_label: string | null;
+  status: ArsipStatus;
 }
 
 export interface ArsipFilters {

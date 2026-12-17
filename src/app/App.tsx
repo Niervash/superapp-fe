@@ -14,6 +14,7 @@ import { LoginPage } from "../modules/auth/LoginPage";
 import { HomePage } from "../modules/home/HomePage";
 import { GradesPage } from "../modules/grades/GradesPage";
 import { ReportsPage } from "../modules/reports/ReportsPage";
+import { PublicArsipSuratPage } from "../modules/arsip-surat/PublicArsipSuratPage";
 import { EntryPage } from "../modules/sarpras/EntryPage";
 import { SarprasAdminPage } from "../modules/sarpras/SarprasAdminPage";
 import { SarprasSubmissionPage } from "../modules/sarpras/SarprasSubmissionPage";
@@ -55,6 +56,7 @@ export function App() {
         <Routes>
           <Route path="/mulai" element={<EntryPage />} />
           <Route path="/pengajuan-sarana" element={<SarprasSubmissionPage />} />
+          <Route path="/informasi-nomor-surat" element={<PublicArsipSuratPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route
             element={

@@ -321,6 +321,15 @@ export function ArsipSuratManagePage() {
                         >
                           {accessLabel(surat.document_access)}
                         </span>
+                        <span
+                          className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap ${
+                            surat.public_visible
+                              ? "border-violet-200 bg-violet-50 text-violet-700"
+                              : "border-slate-200 bg-slate-50 text-slate-500"
+                          }`}
+                        >
+                          {surat.public_visible ? "Publik" : "Tidak Publik"}
+                        </span>
                       </div>
                     </td>
                     <td className="px-4 py-3.5">
