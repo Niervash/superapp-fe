@@ -9,6 +9,7 @@ import { HomePage } from "../modules/home/HomePage";
 import { GradesPage } from "../modules/grades/GradesPage";
 import { ReportsPage } from "../modules/reports/ReportsPage";
 import { EntryPage } from "../modules/sarpras/EntryPage";
+import { SarprasAdminPage } from "../modules/sarpras/SarprasAdminPage";
 import { SarprasSubmissionPage } from "../modules/sarpras/SarprasSubmissionPage";
 import { SettingsPage } from "../modules/settings/SettingsPage";
 import { StudentsPage } from "../modules/students/StudentsPage";
@@ -65,6 +66,14 @@ export function App() {
               element={
                 <RequireRole allowedRoles={["admin"]}>
                   <TeachingManagementPage />
+                </RequireRole>
+              }
+            />
+            <Route
+              path="/admin/pengajuan-sarana"
+              element={
+                <RequireRole allowedRoles={["admin"]}>
+                  <SarprasAdminPage />
                 </RequireRole>
               }
             />

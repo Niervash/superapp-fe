@@ -95,6 +95,27 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
   return res.json() as Promise<T>;
 }
 
+export async function downloadFile(path: string): Promise<Blob> {
+  const token = getStoredToken();
+  const res = await fetch(`${API_BASE}${path}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    credentials: "include",
+  });
+  if (!res.ok) {
+    let msg = `Gagal mengunduh berkas (${res.status}).`;
+    let data: unknown = undefined;
+    try {
+      data = await res.json();
+      const rec = data as { detail?: unknown };
+      if (typeof rec.detail === "string") msg = rec.detail;
+    } catch {
+      // ignore non-json error body
+    }
+    throw new ApiError(res.status, msg, data);
+  }
+  return res.blob();
+}
+
 export async function downloadCsv(path: string, filename: string): Promise<void> {
   const token = getStoredToken();
   const res = await fetch(`${API_BASE}${path}`, {

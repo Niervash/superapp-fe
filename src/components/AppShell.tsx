@@ -6,6 +6,7 @@ import {
   BookOpen,
   ChevronDown,
   ClipboardCheck,
+  ClipboardList,
   Download,
   GraduationCap,
   Home,
@@ -137,6 +138,7 @@ export function AppShell() {
       ...mainNavItems,
       ...(user?.role === "admin"
         ? [
+            { to: "/admin/pengajuan-sarana", label: "Pengajuan", icon: ClipboardList },
             { to: "/akademik", label: "Akademik", icon: BookOpen },
             { to: "/pengaturan", label: "Pengaturan", icon: Settings },
           ]
@@ -150,6 +152,11 @@ export function AppShell() {
       ...mainNavItems,
       ...(user?.role === "admin"
         ? [
+            {
+              to: "/admin/pengajuan-sarana",
+              label: "Pengajuan Sarana & Prasarana",
+              icon: ClipboardList,
+            },
             ...akademikSubItems.map(({ to, label, icon }) => ({ to, label, icon })),
             { to: "/pengaturan", label: "Pengaturan Akun", icon: Settings },
           ]
@@ -250,6 +257,20 @@ export function AppShell() {
               {user?.role === "admin" && (
                 <>
                   <span className="h-5 w-px bg-slate-200 mx-1 shrink-0" aria-hidden="true" />
+
+                  <NavLink
+                    to="/admin/pengajuan-sarana"
+                    className={({ isActive }) =>
+                      `px-2.5 lg:px-3 py-1.5 rounded-full text-[13px] lg:text-sm font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                        isActive
+                          ? "bg-rose-500 text-white shadow-sm"
+                          : "text-slate-700 hover:bg-slate-100 hover:text-slate-900"
+                      }`
+                    }
+                  >
+                    <ClipboardList className="w-4 h-4 shrink-0" />
+                    <span>Pengajuan</span>
+                  </NavLink>
 
                   <div className="relative shrink-0" ref={akademikRef}>
                     <button
