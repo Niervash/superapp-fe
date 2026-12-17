@@ -289,14 +289,6 @@ export function ArsipSuratFormPage() {
       setFormError("Perihal surat wajib diisi.");
       return;
     }
-    if (
-      form.status === "Diterbitkan" &&
-      !selectedFile &&
-      !(isEdit && editing?.has_document)
-    ) {
-      setFormError("Dokumen wajib diunggah untuk surat berstatus Diterbitkan.");
-      return;
-    }
     if (selectedFile) {
       if (!ALLOWED_FILE_EXTENSIONS.test(selectedFile.name)) {
         setFormError("Format dokumen harus PDF, DOC, atau DOCX.");
@@ -876,10 +868,7 @@ export function ArsipSuratFormPage() {
 
           <div>
             <label htmlFor="arsip-form-document" className={arsipLabelClass}>
-              Dokumen Surat (PDF, DOC, DOCX — maks. 10 MB)
-              {form.status === "Diterbitkan" && !(isEdit && editing?.has_document) && (
-                <span className="text-rose-600"> *</span>
-              )}
+              Dokumen Surat — opsional (PDF, DOC, DOCX — maks. 10 MB)
             </label>
             {isEdit && editing?.has_document && (
               <div className="mb-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-700 flex items-start gap-2">
@@ -924,8 +913,9 @@ export function ArsipSuratFormPage() {
               />
             </label>
             <p className="text-[11px] text-slate-500 mt-1.5">
-              Dokumen wajib tersedia sebelum surat dapat berstatus Diterbitkan. Format
-              yang diizinkan: PDF, DOC, atau DOCX.
+              Dokumen tidak wajib diunggah. Nomor surat tetap dapat diterbitkan dan
+              ditampilkan di halaman informasi publik tanpa file surat. Format yang
+              diizinkan: PDF, DOC, atau DOCX.
             </p>
           </div>
         </section>
