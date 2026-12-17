@@ -161,7 +161,7 @@ export function SarprasAdminPage() {
 
   useEffect(() => {
     let cancelled = false;
-    apiRequest<EducationLevel[]>("/teaching/levels")
+    apiRequest<EducationLevel[]>("/sarpras/levels/all")
       .then((data) => {
         if (cancelled) return;
         setLevels(data);
@@ -286,15 +286,15 @@ export function SarprasAdminPage() {
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wide text-rose-600">
-            Area Admin
+            Area Administrasi
           </p>
           <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2">
             <ClipboardList className="w-6 h-6 text-rose-500 shrink-0" />
             Pengajuan Sarana &amp; Prasarana
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Cari, filter, lihat detail, dan unduh pengajuan yang dikirim melalui formulir
-            publik.
+            Kelola pengajuan yang dikirim melalui formulir publik: cari, filter, lihat
+            detail, dan unduh dokumen.
           </p>
         </div>
         <button

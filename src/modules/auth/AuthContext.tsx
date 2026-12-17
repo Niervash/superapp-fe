@@ -24,7 +24,7 @@ function setCachedAuthUser(user: AuthUser | null): void {
   }
 }
 
-export type UserRole = "admin" | "petugas" | "pengguna";
+export type UserRole = "admin" | "petugas" | "pengguna" | "tu";
 
 export interface AuthUser {
   id: string;

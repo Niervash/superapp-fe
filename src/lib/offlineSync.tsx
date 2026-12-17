@@ -332,6 +332,10 @@ export function OfflineSyncProvider({ children }: { children: React.ReactNode })
 
   const prefetchNow = useCallback(async () => {
     if (!user || prefetching) return;
+    if (user.role === "tu") {
+      setLastSyncMessage("Sinkronisasi offline tidak diperlukan untuk peran TU.");
+      return;
+    }
     if (!isOnline) {
       setLastSyncMessage("Tidak bisa menyiapkan data offline karena perangkat sedang offline.");
       return;
@@ -443,7 +447,7 @@ export function OfflineSyncProvider({ children }: { children: React.ReactNode })
   }, [user, isOnline, prefetching]);
 
   useEffect(() => {
-    if (!user || !isOnline) return;
+    if (!user || !isOnline || user.role === "tu") return;
     if (prefetchedUserRef.current === user.id) return;
     prefetchedUserRef.current = user.id;
     prefetchNow();

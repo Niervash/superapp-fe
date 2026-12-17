@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
-import { Link } from "react-router-dom";
-import { Award, BarChart3, BookOpen, ClipboardCheck, ClipboardList, Settings, Star, Users } from "lucide-react";
+import { Link, Navigate } from "react-router-dom";
+import { Archive, Award, BarChart3, BookOpen, ClipboardCheck, ClipboardList, Settings, Star, Users } from "lucide-react";
 import { animateStaggerIn } from "../../lib/motion";
 import { useAuth } from "../auth/AuthContext";
 
@@ -24,6 +24,10 @@ export function HomePage() {
       animateStaggerIn(containerRef.current.querySelectorAll(".portal-card"));
     }
   }, []);
+
+  if (user?.role === "tu") {
+    return <Navigate to="/tu" replace />;
+  }
 
   const cards: PortalCardItem[] = [
     {
@@ -92,11 +96,25 @@ export function HomePage() {
             to: "/pengaturan",
             tag: "Admin",
             title: "Pengaturan\nAkun",
-            subtitle: "Kelola petugas & admin",
+            subtitle: "Kelola akun admin, TU & petugas",
             cta: "Kelola Akun",
             bgClass: "bg-[#8B5CF6]",
             iconColorClass: "text-[#7C3AED]",
             icon: Settings,
+          },
+        ]
+      : []),
+    ...(user?.role === "pengguna"
+      ? [
+          {
+            to: "/arsip-surat",
+            tag: "Dokumen",
+            title: "Arsip\nSurat",
+            subtitle: "Nomor terakhir & surat terbit",
+            cta: "Buka Arsip",
+            bgClass: "bg-[#0D9488]",
+            iconColorClass: "text-[#0F766E]",
+            icon: Archive,
           },
         ]
       : []),

@@ -1,6 +1,8 @@
 import React from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "../components/AppShell";
+import { ArsipSuratGuruPage } from "../modules/arsip-surat/ArsipSuratGuruPage";
+import { ArsipSuratManagePage } from "../modules/arsip-surat/ArsipSuratManagePage";
 import { AttendancePage } from "../modules/attendance/AttendancePage";
 import { AuthProvider, UserRole, useAuth } from "../modules/auth/AuthContext";
 import { OfflineSyncProvider } from "../lib/offlineSync";
@@ -14,6 +16,7 @@ import { SarprasSubmissionPage } from "../modules/sarpras/SarprasSubmissionPage"
 import { SettingsPage } from "../modules/settings/SettingsPage";
 import { StudentsPage } from "../modules/students/StudentsPage";
 import { TeachingManagementPage } from "../modules/teaching/TeachingManagementPage";
+import { TuDashboardPage } from "../modules/tu/TuDashboardPage";
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
@@ -66,6 +69,38 @@ export function App() {
               element={
                 <RequireRole allowedRoles={["admin"]}>
                   <TeachingManagementPage />
+                </RequireRole>
+              }
+            />
+            <Route
+              path="/arsip-surat"
+              element={
+                <RequireRole allowedRoles={["pengguna"]}>
+                  <ArsipSuratGuruPage />
+                </RequireRole>
+              }
+            />
+            <Route
+              path="/tu"
+              element={
+                <RequireRole allowedRoles={["tu"]}>
+                  <TuDashboardPage />
+                </RequireRole>
+              }
+            />
+            <Route
+              path="/tu/arsip-surat"
+              element={
+                <RequireRole allowedRoles={["tu"]}>
+                  <ArsipSuratManagePage />
+                </RequireRole>
+              }
+            />
+            <Route
+              path="/tu/pengajuan-sarana"
+              element={
+                <RequireRole allowedRoles={["tu"]}>
+                  <SarprasAdminPage />
                 </RequireRole>
               }
             />

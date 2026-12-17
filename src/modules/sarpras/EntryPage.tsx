@@ -24,7 +24,7 @@ export function EntryPage() {
             <span className="min-w-0 flex-1">
               <span className="block text-base font-bold text-slate-900">Masuk ke Super App</span>
               <span className="block text-xs text-slate-500 mt-0.5">
-                Untuk guru, petugas, dan admin yang sudah memiliki akun.
+                Untuk guru, TU, petugas, dan admin yang sudah memiliki akun.
               </span>
             </span>
             <ChevronRight className="w-5 h-5 text-slate-400 group-hover:text-brand-600 shrink-0" />

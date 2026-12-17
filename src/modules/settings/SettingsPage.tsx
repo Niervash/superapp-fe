@@ -79,14 +79,20 @@ export function SettingsPage() {
   }
 
   const roleLabel = (r: UserRole) =>
-    r === "pengguna" ? "Guru (Pengguna)" : r === "petugas" ? "Petugas" : "Admin";
+    r === "pengguna"
+      ? "Guru (Pengguna)"
+      : r === "petugas"
+        ? "Petugas"
+        : r === "tu"
+          ? "TU (Tata Usaha)"
+          : "Admin";
 
   return (
     <div className="space-y-5">
       <div>
         <h1 className="text-xl font-bold text-slate-900">Pengaturan Akun</h1>
         <p className="text-sm text-slate-500">
-          Kelola akun admin, petugas absensi, dan guru (pengguna).
+          Kelola akun admin, TU (Tata Usaha), petugas absensi, dan guru (pengguna).
         </p>
       </div>
 
@@ -137,6 +143,7 @@ export function SettingsPage() {
           >
             <option value="petugas">Petugas Absensi</option>
             <option value="pengguna">Pengguna / Guru (Nilai Terpisah)</option>
+            <option value="tu">TU (Tata Usaha)</option>
             <option value="admin">Admin</option>
           </select>
         </div>
@@ -180,6 +187,7 @@ export function SettingsPage() {
                   >
                     <option value="petugas">Petugas</option>
                     <option value="pengguna">Guru (Pengguna)</option>
+                    <option value="tu">TU (Tata Usaha)</option>
                     <option value="admin">Admin</option>
                   </select>
                   <button

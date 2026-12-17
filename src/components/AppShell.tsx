@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
+  Archive,
   Award,
   BarChart3,
   BookOpen,
@@ -98,16 +99,22 @@ export function AppShell() {
     navigate("/mulai");
   }
 
-  const mainNavItems = useMemo(
-    () => [
+  const mainNavItems = useMemo(() => {
+    if (user?.role === "tu") {
+      return [{ to: "/tu", label: "Beranda", icon: Home, end: true }];
+    }
+    const items = [
       { to: "/", label: "Beranda", icon: Home, end: true },
       { to: "/absensi", label: "Absensi", icon: ClipboardCheck },
       { to: "/nilai", label: "Rekap Nilai", icon: Award },
       { to: "/siswa", label: "Data Siswa", icon: Users },
       { to: "/rekap", label: "Rekap", icon: BarChart3 },
-    ],
-    []
-  );
+    ];
+    if (user?.role === "pengguna") {
+      items.push({ to: "/arsip-surat", label: "Arsip Surat", icon: Archive });
+    }
+    return items;
+  }, [user?.role]);
 
   const akademikSubItems = useMemo(
     () => [
@@ -143,6 +150,12 @@ export function AppShell() {
             { to: "/pengaturan", label: "Pengaturan", icon: Settings },
           ]
         : []),
+      ...(user?.role === "tu"
+        ? [
+            { to: "/tu/arsip-surat", label: "Arsip Surat", icon: Archive },
+            { to: "/tu/pengajuan-sarana", label: "Pengajuan", icon: ClipboardList },
+          ]
+        : []),
     ],
     [mainNavItems, user?.role]
   );
@@ -159,6 +172,16 @@ export function AppShell() {
             },
             ...akademikSubItems.map(({ to, label, icon }) => ({ to, label, icon })),
             { to: "/pengaturan", label: "Pengaturan Akun", icon: Settings },
+          ]
+        : []),
+      ...(user?.role === "tu"
+        ? [
+            { to: "/tu/arsip-surat", label: "Arsip Surat", icon: Archive },
+            {
+              to: "/tu/pengajuan-sarana",
+              label: "Pengajuan Sarana & Prasarana",
+              icon: ClipboardList,
+            },
           ]
         : []),
     ],
@@ -190,8 +213,9 @@ export function AppShell() {
         >
           <WifiOff className="w-4 h-4 shrink-0" />
           <span>
-            Mode Offline aktif — perubahan Absensi &amp; Rekap Nilai disimpan di antrean lokal dan akan
-            disinkronkan saat koneksi kembali.
+            {user?.role === "tu"
+              ? "Mode Offline aktif — koneksi ke server terputus. Data administrasi akan dimuat ulang saat koneksi kembali."
+              : "Mode Offline aktif — perubahan Absensi & Rekap Nilai disimpan di antrean lokal dan akan disinkronkan saat koneksi kembali."}
           </span>
           <button
             type="button"
@@ -253,6 +277,40 @@ export function AppShell() {
                   </NavLink>
                 );
               })}
+
+              {user?.role === "tu" && (
+                <>
+                  <span className="h-5 w-px bg-slate-200 mx-1 shrink-0" aria-hidden="true" />
+
+                  <NavLink
+                    to="/tu/arsip-surat"
+                    className={({ isActive }) =>
+                      `px-2.5 lg:px-3 py-1.5 rounded-full text-[13px] lg:text-sm font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                        isActive
+                          ? "bg-rose-500 text-white shadow-sm"
+                          : "text-slate-700 hover:bg-slate-100 hover:text-slate-900"
+                      }`
+                    }
+                  >
+                    <Archive className="w-4 h-4 shrink-0" />
+                    <span>Arsip Surat</span>
+                  </NavLink>
+
+                  <NavLink
+                    to="/tu/pengajuan-sarana"
+                    className={({ isActive }) =>
+                      `px-2.5 lg:px-3 py-1.5 rounded-full text-[13px] lg:text-sm font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                        isActive
+                          ? "bg-rose-500 text-white shadow-sm"
+                          : "text-slate-700 hover:bg-slate-100 hover:text-slate-900"
+                      }`
+                    }
+                  >
+                    <ClipboardList className="w-4 h-4 shrink-0" />
+                    <span>Pengajuan</span>
+                  </NavLink>
+                </>
+              )}
 
               {user?.role === "admin" && (
                 <>
@@ -341,7 +399,9 @@ export function AppShell() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <SyncStatusButton onClick={() => setSyncModalOpen(true)} />
+            {user?.role !== "tu" && (
+              <SyncStatusButton onClick={() => setSyncModalOpen(true)} />
+            )}
             {!isInstalled && (
               <button
                 type="button"
@@ -430,7 +490,9 @@ export function AppShell() {
             )}
           </div>
 
-          <SyncStatusButton onClick={() => setSyncModalOpen(true)} compact />
+          {user?.role !== "tu" && (
+            <SyncStatusButton onClick={() => setSyncModalOpen(true)} compact />
+          )}
           {!isInstalled && (
               <button
                 type="button"

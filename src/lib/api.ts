@@ -81,6 +81,14 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
       const rec = data as { detail?: unknown };
       if (typeof rec.detail === "string") {
         msg = rec.detail;
+      } else if (Array.isArray(rec.detail) && rec.detail.length > 0) {
+        const first = rec.detail[0] as { msg?: unknown; loc?: unknown };
+        if (typeof first.msg === "string") {
+          const loc = Array.isArray(first.loc) ? first.loc[first.loc.length - 1] : undefined;
+          msg = typeof loc === "string" && !["body", "query", "path"].includes(loc)
+            ? `${loc}: ${first.msg}`
+            : first.msg;
+        }
       } else if (rec.detail && typeof rec.detail === "object" && "message" in rec.detail) {
         const dMsg = (rec.detail as { message?: unknown }).message;
         if (typeof dMsg === "string") msg = dMsg;

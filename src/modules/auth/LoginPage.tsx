@@ -50,7 +50,7 @@ export function LoginPage() {
             SA
           </div>
           <h1 className="text-xl font-bold text-slate-900">Masuk ke Super App</h1>
-          <p className="text-sm text-slate-500 mt-1">Masuk untuk mencatat dan melihat kehadiran siswa</p>
+          <p className="text-sm text-slate-500 mt-1">Masuk untuk mengakses layanan Super App sesuai peran Anda</p>
         </div>
 
         <Link
