@@ -10,6 +10,7 @@ import {
   Clock,
   FileCheck2,
   FileText,
+  Hash,
   Loader2,
   RefreshCw,
   Send,
@@ -323,6 +324,31 @@ export function TuDashboardPage() {
               </div>
             </section>
           </div>
+
+          <section className="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <span className="w-11 h-11 rounded-2xl bg-indigo-50 text-indigo-700 flex items-center justify-center shrink-0">
+                <Hash className="w-5 h-5" />
+              </span>
+              <div>
+                <h2 className="text-base font-extrabold text-slate-900">
+                  Format Penomoran
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
+                  Kelola kategori surat dan template nomor otomatis. Nomor memakai
+                  urutan global lintas kategori dan hanya format baru yang berlaku untuk
+                  surat berikutnya.
+                </p>
+              </div>
+            </div>
+            <Link
+              to="/tu/format-penomoran"
+              className="min-h-[38px] px-4 rounded-full bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 text-xs font-bold inline-flex items-center justify-center gap-1.5 shrink-0"
+            >
+              Kelola Format
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          </section>
         </>
       ) : null}
     </div>

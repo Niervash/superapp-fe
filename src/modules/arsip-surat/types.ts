@@ -1,9 +1,27 @@
 export type ArsipStatus = "Draft" | "Diterbitkan" | "Dibatalkan" | "Tidak Terpakai";
 export type DocumentAccess = "semua_guru" | "hanya_tu";
 
+export interface ArsipCategory {
+  id: string;
+  name: string;
+  code: string;
+  number_format: string;
+  active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface NumberPreview {
+  preview: string;
+  sequence: number;
+}
+
 export interface ArsipSurat {
   id: string;
   letter_number: string;
+  category_id: string | null;
+  category_name: string | null;
+  category_code: string | null;
   letter_date: string;
   subject: string;
   status: ArsipStatus;
@@ -135,6 +153,15 @@ export function buildArsipQuery(filters: ArsipFilters): string {
   if (filters.document_access) params.set("document_access", filters.document_access);
   params.set("limit", "200");
   return params.toString();
+}
+
+export function categoryDisplayName(
+  surat: Pick<ArsipSurat, "category_name" | "category_code">
+): string {
+  if (!surat.category_name) return "Arsip lama";
+  return surat.category_code
+    ? `${surat.category_name} (${surat.category_code})`
+    : surat.category_name;
 }
 
 export function rupiahSafeFilename(surat: ArsipSurat): string {

@@ -13,6 +13,7 @@ import {
   ArsipSurat,
   DOCUMENT_ACCESS_OPTIONS,
   accessLabel,
+  categoryDisplayName,
   formatFileSize,
   formatLetterDate,
 } from "./types";
@@ -104,6 +105,9 @@ export function LatestLetterCard({
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 border border-white/20 px-2.5 py-1 text-teal-50">
                   <CalendarDays className="w-3.5 h-3.5" />
                   {formatLetterDate(latest.letter_date)}
+                </span>
+                <span className="inline-flex items-center rounded-full bg-white/10 border border-white/20 px-2.5 py-1 text-teal-50">
+                  {categoryDisplayName(latest)}
                 </span>
                 <span className="inline-flex items-center rounded-full bg-emerald-950/25 border border-white/15 px-2.5 py-1 font-semibold">
                   Diterbitkan
@@ -204,7 +208,7 @@ export function ArsipFilterPanel({
             type="text"
             value={filters.number}
             onChange={(e) => onChange("number", e.target.value)}
-            placeholder="Contoh: 001/TU/2026"
+            placeholder="Contoh: SK/001/SK/XII/2026"
             className={arsipInputClass}
           />
         </div>

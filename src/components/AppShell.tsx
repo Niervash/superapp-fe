@@ -10,6 +10,7 @@ import {
   ClipboardList,
   Download,
   GraduationCap,
+  Hash,
   Home,
   Layers,
   LogOut,
@@ -153,6 +154,7 @@ export function AppShell() {
       ...(user?.role === "tu"
         ? [
             { to: "/tu/arsip-surat", label: "Arsip Surat", icon: Archive },
+            { to: "/tu/format-penomoran", label: "Format Penomoran", icon: Hash },
             { to: "/tu/pengajuan-sarana", label: "Pengajuan", icon: ClipboardList },
           ]
         : []),
@@ -177,6 +179,7 @@ export function AppShell() {
       ...(user?.role === "tu"
         ? [
             { to: "/tu/arsip-surat", label: "Arsip Surat", icon: Archive },
+            { to: "/tu/format-penomoran", label: "Format Penomoran", icon: Hash },
             {
               to: "/tu/pengajuan-sarana",
               label: "Pengajuan Sarana & Prasarana",
@@ -294,6 +297,20 @@ export function AppShell() {
                   >
                     <Archive className="w-4 h-4 shrink-0" />
                     <span>Arsip Surat</span>
+                  </NavLink>
+
+                  <NavLink
+                    to="/tu/format-penomoran"
+                    className={({ isActive }) =>
+                      `px-2.5 lg:px-3 py-1.5 rounded-full text-[13px] lg:text-sm font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                        isActive
+                          ? "bg-rose-500 text-white shadow-sm"
+                          : "text-slate-700 hover:bg-slate-100 hover:text-slate-900"
+                      }`
+                    }
+                  >
+                    <Hash className="w-4 h-4 shrink-0" />
+                    <span>Format Penomoran</span>
                   </NavLink>
 
                   <NavLink

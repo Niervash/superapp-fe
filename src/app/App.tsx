@@ -2,7 +2,10 @@ import React from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "../components/AppShell";
 import { ArsipSuratGuruPage } from "../modules/arsip-surat/ArsipSuratGuruPage";
+import { ArsipSuratFormPage } from "../modules/arsip-surat/ArsipSuratFormPage";
 import { ArsipSuratManagePage } from "../modules/arsip-surat/ArsipSuratManagePage";
+import { FormatPenomoranFormPage } from "../modules/format-penomoran/FormatPenomoranFormPage";
+import { FormatPenomoranPage } from "../modules/format-penomoran/FormatPenomoranPage";
 import { AttendancePage } from "../modules/attendance/AttendancePage";
 import { AuthProvider, UserRole, useAuth } from "../modules/auth/AuthContext";
 import { OfflineSyncProvider } from "../lib/offlineSync";
@@ -93,6 +96,46 @@ export function App() {
               element={
                 <RequireRole allowedRoles={["tu"]}>
                   <ArsipSuratManagePage />
+                </RequireRole>
+              }
+            />
+            <Route
+              path="/tu/arsip-surat/baru"
+              element={
+                <RequireRole allowedRoles={["tu"]}>
+                  <ArsipSuratFormPage />
+                </RequireRole>
+              }
+            />
+            <Route
+              path="/tu/arsip-surat/:id/ubah"
+              element={
+                <RequireRole allowedRoles={["tu"]}>
+                  <ArsipSuratFormPage />
+                </RequireRole>
+              }
+            />
+            <Route
+              path="/tu/format-penomoran"
+              element={
+                <RequireRole allowedRoles={["tu"]}>
+                  <FormatPenomoranPage />
+                </RequireRole>
+              }
+            />
+            <Route
+              path="/tu/format-penomoran/baru"
+              element={
+                <RequireRole allowedRoles={["tu"]}>
+                  <FormatPenomoranFormPage />
+                </RequireRole>
+              }
+            />
+            <Route
+              path="/tu/format-penomoran/:id/ubah"
+              element={
+                <RequireRole allowedRoles={["tu"]}>
+                  <FormatPenomoranFormPage />
                 </RequireRole>
               }
             />

@@ -1,62 +1,36 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import type { FormEvent } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   AlertCircle,
   Archive,
   CalendarDays,
   Download,
   FileText,
+  Hash,
   Info,
   Loader2,
   Pencil,
   Plus,
   RefreshCw,
-  Save,
-  Upload,
-  X,
 } from "lucide-react";
 import { ApiError, apiRequest } from "../../lib/api";
 import {
   ArsipFilterPanel,
   LatestLetterCard,
-  arsipInputClass,
-  arsipLabelClass,
 } from "./ArsipSuratParts";
 import { openOrDownloadArsipDocument, type DocumentAction } from "./documents";
 import {
-  ARSIP_STATUS_OPTIONS,
-  DOCUMENT_ACCESS_OPTIONS,
   EMPTY_ARSIP_FILTERS,
   accessBadgeClass,
   accessLabel,
   buildArsipQuery,
+  categoryDisplayName,
   formatFileSize,
   formatLetterDate,
   statusBadgeClass,
   type ArsipFilters,
-  type ArsipStatus,
   type ArsipSurat,
-  type DocumentAccess,
 } from "./types";
-
-interface FormState {
-  letter_number: string;
-  letter_date: string;
-  subject: string;
-  status: ArsipStatus;
-  document_access: DocumentAccess;
-}
-
-const EMPTY_FORM: FormState = {
-  letter_number: "",
-  letter_date: "",
-  subject: "",
-  status: "Draft",
-  document_access: "hanya_tu",
-};
-
-const ALLOWED_FILE_EXTENSIONS = /\.(pdf|doc|docx)$/i;
-const MAX_FILE_SIZE = 10 * 1024 * 1024;
 
 export function ArsipSuratManagePage() {
   const [filters, setFilters] = useState<ArsipFilters>(EMPTY_ARSIP_FILTERS);
@@ -69,14 +43,6 @@ export function ArsipSuratManagePage() {
   const [latest, setLatest] = useState<ArsipSurat | null>(null);
   const [latestLoading, setLatestLoading] = useState(true);
   const [latestError, setLatestError] = useState<string | null>(null);
-
-  const [formOpen, setFormOpen] = useState(false);
-  const [editing, setEditing] = useState<ArsipSurat | null>(null);
-  const [form, setForm] = useState<FormState>(EMPTY_FORM);
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [formError, setFormError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const loadLatest = useCallback(async () => {
     setLatestLoading(true);
@@ -143,109 +109,6 @@ export function ArsipSuratManagePage() {
     setActionError(null);
   }
 
-  function resetFileInput() {
-    if (fileInputRef.current) fileInputRef.current.value = "";
-  }
-
-  function openCreateForm() {
-    setEditing(null);
-    setForm(EMPTY_FORM);
-    setSelectedFile(null);
-    resetFileInput();
-    setFormError(null);
-    setFormOpen(true);
-  }
-
-  function openEditForm(surat: ArsipSurat) {
-    setEditing(surat);
-    setForm({
-      letter_number: surat.letter_number,
-      letter_date: surat.letter_date,
-      subject: surat.subject,
-      status: surat.status,
-      document_access: surat.document_access,
-    });
-    setSelectedFile(null);
-    resetFileInput();
-    setFormError(null);
-    setFormOpen(true);
-  }
-
-  function closeForm() {
-    if (saving) return;
-    setFormOpen(false);
-    setEditing(null);
-    setSelectedFile(null);
-    resetFileInput();
-    setFormError(null);
-  }
-
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault();
-    setFormError(null);
-
-    const letterNumber = form.letter_number.trim();
-    const subject = form.subject.trim();
-    if (!letterNumber) {
-      setFormError("Nomor surat wajib diisi.");
-      return;
-    }
-    if (!form.letter_date) {
-      setFormError("Tanggal surat wajib diisi.");
-      return;
-    }
-    if (!subject) {
-      setFormError("Perihal surat wajib diisi.");
-      return;
-    }
-    if (form.status === "Diterbitkan" && !selectedFile && !editing?.has_document) {
-      setFormError("Dokumen wajib diunggah untuk surat berstatus Diterbitkan.");
-      return;
-    }
-    if (selectedFile) {
-      if (!ALLOWED_FILE_EXTENSIONS.test(selectedFile.name)) {
-        setFormError("Format dokumen harus PDF, DOC, atau DOCX.");
-        return;
-      }
-      if (selectedFile.size > MAX_FILE_SIZE) {
-        setFormError("Ukuran dokumen maksimal 10 MB.");
-        return;
-      }
-    }
-
-    const payload = new FormData();
-    payload.append("letter_number", letterNumber);
-    payload.append("letter_date", form.letter_date);
-    payload.append("subject", subject);
-    payload.append("status", form.status);
-    payload.append("document_access", form.document_access);
-    if (selectedFile) payload.append("document", selectedFile);
-
-    setSaving(true);
-    try {
-      await apiRequest<ArsipSurat>(
-        editing ? `/arsip-surat/${editing.id}` : "/arsip-surat",
-        {
-          method: editing ? "PATCH" : "POST",
-          body: payload,
-        }
-      );
-      setFormOpen(false);
-      setEditing(null);
-      setSelectedFile(null);
-      resetFileInput();
-      setFormError(null);
-      setActionError(null);
-      await Promise.all([loadRows(), loadLatest()]);
-    } catch (err) {
-      setFormError(
-        err instanceof ApiError ? err.message : "Gagal menyimpan arsip surat."
-      );
-    } finally {
-      setSaving(false);
-    }
-  }
-
   async function handleDocument(surat: ArsipSurat, action: DocumentAction) {
     const key = `${action}-${surat.id}`;
     setBusyAction(key);
@@ -261,10 +124,6 @@ export function ArsipSuratManagePage() {
     }
   }
 
-  const selectedAccessDescription =
-    DOCUMENT_ACCESS_OPTIONS.find((option) => option.value === form.document_access)
-      ?.description || "";
-
   return (
     <div className="space-y-5 pb-8">
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
@@ -277,8 +136,8 @@ export function ArsipSuratManagePage() {
             Arsip Surat
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Catat nomor surat secara manual, kelola status, akses, dan dokumen surat
-            sekolah.
+            Kelola arsip surat sekolah dengan nomor otomatis dari kategori dan format
+            penomoran yang berlaku.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -294,23 +153,30 @@ export function ArsipSuratManagePage() {
             <RefreshCw className={`w-4 h-4 ${refreshing ? "animate-spin" : ""}`} />
             Muat Ulang
           </button>
-          <button
-            type="button"
-            onClick={openCreateForm}
+          <Link
+            to="/tu/format-penomoran"
+            className="min-h-[40px] px-4 rounded-xl border border-teal-200 bg-teal-50 text-sm font-semibold text-teal-800 hover:bg-teal-100 flex items-center justify-center gap-2"
+          >
+            <Hash className="w-4 h-4" />
+            Format Penomoran
+          </Link>
+          <Link
+            to="/tu/arsip-surat/baru"
             className="min-h-[40px] px-4 rounded-xl bg-teal-600 text-white text-sm font-semibold hover:bg-teal-700 flex items-center justify-center gap-2 shadow-sm"
           >
             <Plus className="w-4 h-4" />
             Tambah Surat
-          </button>
+          </Link>
         </div>
       </div>
 
-      <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs sm:text-sm text-slate-700 flex items-start gap-2">
-        <Info className="w-4 h-4 mt-0.5 shrink-0 text-teal-600" />
+      <div className="rounded-xl border border-teal-200 bg-teal-50 px-4 py-3 text-xs sm:text-sm text-teal-900 flex items-start gap-2">
+        <Info className="w-4 h-4 mt-0.5 shrink-0 text-teal-700" />
         <span>
-          Nomor surat diinput manual dan bersifat unik. Nomor yang sudah tercatat—termasuk
-          pada surat <strong>Dibatalkan</strong> atau <strong>Tidak Terpakai</strong>—tidak
-          dapat digunakan ulang, dan arsip tidak dapat dihapus.
+          Nomor surat dibuat otomatis saat surat disimpan, termasuk Draft, dan memakai
+          urutan global lintas kategori. Nomor yang sudah tersimpan tidak dapat diubah
+          atau dipakai ulang. Perubahan format kategori hanya berlaku untuk nomor
+          berikutnya.
         </span>
       </div>
 
@@ -377,22 +243,22 @@ export function ArsipSuratManagePage() {
                 : "Belum ada arsip surat. Tambahkan surat pertama melalui tombol Tambah Surat."}
             </p>
             {!hasActiveFilters && (
-              <button
-                type="button"
-                onClick={openCreateForm}
+              <Link
+                to="/tu/arsip-surat/baru"
                 className="mt-4 min-h-[38px] px-4 rounded-xl bg-teal-600 text-white text-xs font-semibold hover:bg-teal-700 inline-flex items-center gap-1.5"
               >
                 <Plus className="w-4 h-4" />
                 Tambah Surat
-              </button>
+              </Link>
             )}
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[1060px] text-left text-sm">
+            <table className="w-full min-w-[1120px] text-left text-sm">
               <thead className="bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500">
                 <tr>
-                  <th className="px-4 py-3 font-semibold">Nomor &amp; Tanggal Surat</th>
+                  <th className="px-4 py-3 font-semibold">Nomor Surat</th>
+                  <th className="px-4 py-3 font-semibold">Kategori &amp; Tanggal</th>
                   <th className="px-4 py-3 font-semibold">Perihal</th>
                   <th className="px-4 py-3 font-semibold">Status &amp; Akses</th>
                   <th className="px-4 py-3 font-semibold">Dokumen</th>
@@ -406,7 +272,18 @@ export function ArsipSuratManagePage() {
                       <p className="font-bold text-slate-900 whitespace-nowrap">
                         {surat.letter_number}
                       </p>
-                      <p className="text-xs text-slate-500 mt-0.5 flex items-center gap-1 whitespace-nowrap">
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <span
+                        className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
+                          surat.category_id
+                            ? "border-teal-200 bg-teal-50 text-teal-800"
+                            : "border-slate-200 bg-slate-100 text-slate-600"
+                        }`}
+                      >
+                        {categoryDisplayName(surat)}
+                      </span>
+                      <p className="text-xs text-slate-500 mt-1.5 flex items-center gap-1 whitespace-nowrap">
                         <CalendarDays className="w-3.5 h-3.5" />
                         {formatLetterDate(surat.letter_date)}
                       </p>
@@ -453,15 +330,14 @@ export function ArsipSuratManagePage() {
                     </td>
                     <td className="px-4 py-3.5">
                       <div className="flex items-center justify-end gap-2">
-                        <button
-                          type="button"
-                          onClick={() => openEditForm(surat)}
+                        <Link
+                          to={`/tu/arsip-surat/${surat.id}/ubah`}
                           aria-label={`Edit arsip ${surat.letter_number}`}
                           className="min-h-[34px] px-2.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-1.5 whitespace-nowrap"
                         >
                           <Pencil className="w-3.5 h-3.5" />
                           Edit
-                        </button>
+                        </Link>
                         {surat.has_document && (
                           <>
                             <button
@@ -502,256 +378,6 @@ export function ArsipSuratManagePage() {
           </div>
         )}
       </section>
-
-      {formOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="arsip-form-title"
-          onClick={closeForm}
-        >
-          <div
-            className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-2xl max-h-[92vh] overflow-y-auto"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="sticky top-0 bg-white border-b border-slate-100 px-5 py-4 flex items-start justify-between gap-3 z-10">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-teal-700">
-                  {editing ? "Edit Arsip" : "Arsip Baru"}
-                </p>
-                <h2
-                  id="arsip-form-title"
-                  className="text-lg font-extrabold text-slate-900 mt-0.5"
-                >
-                  {editing ? "Edit Surat" : "Tambah Surat"}
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={closeForm}
-                disabled={saving}
-                aria-label="Tutup formulir"
-                className="w-9 h-9 rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-800 flex items-center justify-center shrink-0 disabled:opacity-50"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={(e) => void handleSubmit(e)} className="p-5 space-y-4">
-              <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-xs text-amber-900 leading-relaxed">
-                Nomor surat diisi manual dan tidak dapat digunakan ulang setelah tersimpan,
-                termasuk jika surat dibatalkan atau nomor tidak terpakai. Tidak ada tindakan
-                hapus arsip.
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label htmlFor="arsip-form-number" className={arsipLabelClass}>
-                    Nomor Surat <span className="text-rose-600">*</span>
-                  </label>
-                  <input
-                    id="arsip-form-number"
-                    type="text"
-                    required
-                    maxLength={120}
-                    disabled={editing !== null}
-                    value={form.letter_number}
-                    onChange={(e) =>
-                      setForm((prev) => ({ ...prev, letter_number: e.target.value }))
-                    }
-                    placeholder="Contoh: 001/TU/2026"
-                    className={`${arsipInputClass} disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed`}
-                  />
-                  {editing && (
-                    <p className="text-[11px] text-slate-500 mt-1.5">
-                      Nomor surat tidak dapat diubah setelah tersimpan agar tidak ada nomor
-                      yang dapat digunakan ulang.
-                    </p>
-                  )}
-                </div>
-
-                <div>
-                  <label htmlFor="arsip-form-date" className={arsipLabelClass}>
-                    Tanggal Surat <span className="text-rose-600">*</span>
-                  </label>
-                  <input
-                    id="arsip-form-date"
-                    type="date"
-                    required
-                    value={form.letter_date}
-                    onChange={(e) =>
-                      setForm((prev) => ({ ...prev, letter_date: e.target.value }))
-                    }
-                    className={arsipInputClass}
-                  />
-                </div>
-
-                <div className="sm:col-span-2">
-                  <label htmlFor="arsip-form-subject" className={arsipLabelClass}>
-                    Perihal <span className="text-rose-600">*</span>
-                  </label>
-                  <input
-                    id="arsip-form-subject"
-                    type="text"
-                    required
-                    maxLength={500}
-                    value={form.subject}
-                    onChange={(e) =>
-                      setForm((prev) => ({ ...prev, subject: e.target.value }))
-                    }
-                    placeholder="Contoh: Undangan Rapat Guru"
-                    className={arsipInputClass}
-                  />
-                </div>
-
-                <div>
-                  <label htmlFor="arsip-form-status" className={arsipLabelClass}>
-                    Status Surat
-                  </label>
-                  <select
-                    id="arsip-form-status"
-                    value={form.status}
-                    onChange={(e) =>
-                      setForm((prev) => ({
-                        ...prev,
-                        status: e.target.value as ArsipStatus,
-                      }))
-                    }
-                    className={arsipInputClass}
-                  >
-                    {ARSIP_STATUS_OPTIONS.map((statusValue) => (
-                      <option key={statusValue} value={statusValue}>
-                        {statusValue}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label htmlFor="arsip-form-access" className={arsipLabelClass}>
-                    Akses Dokumen
-                  </label>
-                  <select
-                    id="arsip-form-access"
-                    value={form.document_access}
-                    onChange={(e) =>
-                      setForm((prev) => ({
-                        ...prev,
-                        document_access: e.target.value as DocumentAccess,
-                      }))
-                    }
-                    className={arsipInputClass}
-                  >
-                    {DOCUMENT_ACCESS_OPTIONS.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
-                  <p className="text-[11px] text-slate-500 mt-1.5 leading-relaxed">
-                    {selectedAccessDescription}
-                  </p>
-                </div>
-              </div>
-
-              <div>
-                <label htmlFor="arsip-form-document" className={arsipLabelClass}>
-                  Dokumen Surat (PDF, DOC, DOCX — maks. 10 MB)
-                  {form.status === "Diterbitkan" && !editing?.has_document && (
-                    <span className="text-rose-600"> *</span>
-                  )}
-                </label>
-                {editing?.has_document && (
-                  <div className="mb-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-700 flex items-start gap-2">
-                    <FileText className="w-4 h-4 text-teal-600 mt-0.5 shrink-0" />
-                    <div>
-                      <p className="font-semibold text-slate-800 break-words">
-                        Dokumen saat ini: {editing.document_original_name || "Dokumen surat"}
-                      </p>
-                      <p className="text-slate-500 mt-0.5">
-                        {formatFileSize(editing.document_size)} — pilih file baru hanya jika
-                        ingin mengganti dokumen.
-                      </p>
-                    </div>
-                  </div>
-                )}
-                <label
-                  htmlFor="arsip-form-document"
-                  className="flex flex-col sm:flex-row sm:items-center gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3.5 py-3 cursor-pointer hover:border-teal-400 hover:bg-teal-50/40 transition-colors"
-                >
-                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-700 shrink-0">
-                    <Upload className="w-4 h-4" />
-                    Pilih Dokumen
-                  </span>
-                  <span className="text-xs text-slate-600 break-all">
-                    {selectedFile
-                      ? `${selectedFile.name} (${formatFileSize(selectedFile.size)})`
-                      : editing?.has_document
-                        ? "Tidak memilih file baru (dokumen lama tetap dipakai)"
-                        : "Belum ada file dipilih"}
-                  </span>
-                  <input
-                    ref={fileInputRef}
-                    id="arsip-form-document"
-                    type="file"
-                    accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-                    onChange={(e) => {
-                      setSelectedFile(e.target.files?.[0] ?? null);
-                      setFormError(null);
-                    }}
-                    className="sr-only"
-                  />
-                </label>
-                <p className="text-[11px] text-slate-500 mt-1.5">
-                  Dokumen wajib tersedia sebelum surat dapat berstatus Diterbitkan. Format
-                  yang diizinkan: PDF, DOC, atau DOCX.
-                </p>
-              </div>
-
-              {form.status === "Dibatalkan" || form.status === "Tidak Terpakai" ? (
-                <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600">
-                  Surat berstatus <strong>{form.status}</strong> tetap tersimpan sebagai
-                  arsip dan nomornya tidak dapat digunakan kembali.
-                </div>
-              ) : null}
-
-              {formError && (
-                <div
-                  role="alert"
-                  className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-sm text-rose-700 flex items-start gap-2"
-                >
-                  <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
-                  <span>{formError}</span>
-                </div>
-              )}
-
-              <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={closeForm}
-                  disabled={saving}
-                  className="min-h-[40px] px-4 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="min-h-[40px] px-4 rounded-xl bg-teal-600 text-white text-sm font-semibold hover:bg-teal-700 disabled:opacity-60 flex items-center gap-2"
-                >
-                  {saving ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <Save className="w-4 h-4" />
-                  )}
-                  {saving ? "Menyimpan..." : editing ? "Simpan Perubahan" : "Simpan Surat"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

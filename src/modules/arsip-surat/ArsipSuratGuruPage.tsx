@@ -22,6 +22,7 @@ import {
   accessBadgeClass,
   accessLabel,
   buildArsipQuery,
+  categoryDisplayName,
   documentAllowedForTeacher,
   formatDateTime,
   formatFileSize,
@@ -284,6 +285,9 @@ export function ArsipSuratGuruPage() {
                         <p className="text-xs text-slate-500 mt-0.5 flex items-center gap-1 whitespace-nowrap">
                           <CalendarDays className="w-3.5 h-3.5" />
                           {formatLetterDate(surat.letter_date)}
+                        </p>
+                        <p className="text-[11px] text-slate-500 mt-1">
+                          {categoryDisplayName(surat)}
                         </p>
                       </td>
                       <td className="px-4 py-3.5">
