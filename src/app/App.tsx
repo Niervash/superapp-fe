@@ -6,6 +6,7 @@ import { ArsipSuratFormPage } from "../modules/arsip-surat/ArsipSuratFormPage";
 import { ArsipSuratManagePage } from "../modules/arsip-surat/ArsipSuratManagePage";
 import { FormatPenomoranFormPage } from "../modules/format-penomoran/FormatPenomoranFormPage";
 import { FormatPenomoranPage } from "../modules/format-penomoran/FormatPenomoranPage";
+import { JenjangFormatFormPage } from "../modules/format-penomoran/JenjangFormatFormPage";
 import { AttendancePage } from "../modules/attendance/AttendancePage";
 import { AuthProvider, UserRole, useAuth } from "../modules/auth/AuthContext";
 import { OfflineSyncProvider } from "../lib/offlineSync";
@@ -128,6 +129,14 @@ export function App() {
               element={
                 <RequireRole allowedRoles={["tu"]}>
                   <FormatPenomoranFormPage />
+                </RequireRole>
+              }
+            />
+            <Route
+              path="/tu/format-penomoran/jenjang/:jenjang"
+              element={
+                <RequireRole allowedRoles={["tu"]}>
+                  <JenjangFormatFormPage />
                 </RequireRole>
               }
             />

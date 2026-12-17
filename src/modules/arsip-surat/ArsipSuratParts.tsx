@@ -11,9 +11,12 @@ import {
   ARSIP_STATUS_OPTIONS,
   ArsipFilters,
   ArsipSurat,
+  CLASSIFICATION_OPTIONS,
   DOCUMENT_ACCESS_OPTIONS,
+  JENJANG_OPTIONS,
   accessLabel,
   categoryDisplayName,
+  classificationDisplayName,
   formatFileSize,
   formatLetterDate,
 } from "./types";
@@ -109,6 +112,16 @@ export function LatestLetterCard({
                 <span className="inline-flex items-center rounded-full bg-white/10 border border-white/20 px-2.5 py-1 text-teal-50">
                   {categoryDisplayName(latest)}
                 </span>
+                {latest.jenjang && (
+                  <span className="inline-flex items-center rounded-full bg-white/10 border border-white/20 px-2.5 py-1 text-teal-50">
+                    Jenjang: {latest.jenjang}
+                  </span>
+                )}
+                {latest.classification && (
+                  <span className="inline-flex items-center rounded-full bg-white/10 border border-white/20 px-2.5 py-1 text-teal-50">
+                    Klasifikasi: {classificationDisplayName(latest)}
+                  </span>
+                )}
                 <span className="inline-flex items-center rounded-full bg-emerald-950/25 border border-white/15 px-2.5 py-1 font-semibold">
                   Diterbitkan
                 </span>
@@ -307,6 +320,44 @@ export function ArsipFilterPanel({
                 {DOCUMENT_ACCESS_OPTIONS.map((option) => (
                   <option key={option.value} value={option.value}>
                     {option.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="arsip-jenjang" className={arsipLabelClass}>
+                Jenjang
+              </label>
+              <select
+                id="arsip-jenjang"
+                value={filters.jenjang}
+                onChange={(e) => onChange("jenjang", e.target.value)}
+                className={arsipInputClass}
+              >
+                <option value="">Semua Jenjang</option>
+                {JENJANG_OPTIONS.map((jenjang) => (
+                  <option key={jenjang} value={jenjang}>
+                    {jenjang}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="arsip-classification" className={arsipLabelClass}>
+                Klasifikasi Tujuan
+              </label>
+              <select
+                id="arsip-classification"
+                value={filters.classification}
+                onChange={(e) => onChange("classification", e.target.value)}
+                className={arsipInputClass}
+              >
+                <option value="">Semua Klasifikasi</option>
+                {CLASSIFICATION_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.value} — {option.label}
                   </option>
                 ))}
               </select>

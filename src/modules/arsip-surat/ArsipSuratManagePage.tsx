@@ -25,6 +25,7 @@ import {
   accessLabel,
   buildArsipQuery,
   categoryDisplayName,
+  classificationDisplayName,
   formatFileSize,
   formatLetterDate,
   statusBadgeClass,
@@ -174,9 +175,9 @@ export function ArsipSuratManagePage() {
         <Info className="w-4 h-4 mt-0.5 shrink-0 text-teal-700" />
         <span>
           Nomor surat dibuat otomatis saat surat disimpan, termasuk Draft, dan memakai
-          urutan global lintas kategori. Nomor yang sudah tersimpan tidak dapat diubah
-          atau dipakai ulang. Perubahan format kategori hanya berlaku untuk nomor
-          berikutnya.
+          urutan terpisah per jenjang (SD, SMP, SMA) sesuai format jenjang yang diatur
+          TU. Nomor yang sudah tersimpan tidak dapat diubah atau dipakai ulang.
+          Perubahan format hanya berlaku untuk nomor berikutnya.
         </span>
       </div>
 
@@ -258,7 +259,8 @@ export function ArsipSuratManagePage() {
               <thead className="bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500">
                 <tr>
                   <th className="px-4 py-3 font-semibold">Nomor Surat</th>
-                  <th className="px-4 py-3 font-semibold">Kategori &amp; Tanggal</th>
+                  <th className="px-4 py-3 font-semibold">Kategori, Jenjang &amp; Tanggal</th>
+                  <th className="px-4 py-3 font-semibold">Klasifikasi Tujuan</th>
                   <th className="px-4 py-3 font-semibold">Perihal</th>
                   <th className="px-4 py-3 font-semibold">Status &amp; Akses</th>
                   <th className="px-4 py-3 font-semibold">Dokumen</th>
@@ -283,10 +285,20 @@ export function ArsipSuratManagePage() {
                       >
                         {categoryDisplayName(surat)}
                       </span>
+                      {surat.jenjang && (
+                        <span className="ml-1.5 inline-flex items-center rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-xs font-semibold text-sky-800">
+                          {surat.jenjang}
+                        </span>
+                      )}
                       <p className="text-xs text-slate-500 mt-1.5 flex items-center gap-1 whitespace-nowrap">
                         <CalendarDays className="w-3.5 h-3.5" />
                         {formatLetterDate(surat.letter_date)}
                       </p>
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-semibold text-slate-700 whitespace-nowrap">
+                        {classificationDisplayName(surat)}
+                      </span>
                     </td>
                     <td className="px-4 py-3.5">
                       <p className="font-medium text-slate-800 max-w-[260px]">

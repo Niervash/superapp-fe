@@ -1,5 +1,7 @@
 export type ArsipStatus = "Draft" | "Diterbitkan" | "Dibatalkan" | "Tidak Terpakai";
 export type DocumentAccess = "semua_guru" | "hanya_tu";
+export type Jenjang = "SD" | "SMP" | "SMA";
+export type Classification = "A" | "B" | "C";
 
 export interface ArsipCategory {
   id: string;
@@ -8,6 +10,16 @@ export interface ArsipCategory {
   number_format: string;
   active: boolean;
   created_at: string;
+  updated_at: string;
+}
+
+export interface ArsipJenjangSetting {
+  jenjang: Jenjang;
+  jenjang_code: string;
+  school_code: string;
+  location: string;
+  number_format: string;
+  configured: boolean;
   updated_at: string;
 }
 
@@ -22,6 +34,9 @@ export interface ArsipSurat {
   category_id: string | null;
   category_name: string | null;
   category_code: string | null;
+  jenjang: Jenjang | null;
+  classification: Classification | null;
+  classification_label: string | null;
   letter_date: string;
   subject: string;
   status: ArsipStatus;
@@ -44,6 +59,8 @@ export interface ArsipFilters {
   date_to: string;
   status: string;
   document_access: string;
+  jenjang: string;
+  classification: string;
 }
 
 export const EMPTY_ARSIP_FILTERS: ArsipFilters = {
@@ -55,7 +72,28 @@ export const EMPTY_ARSIP_FILTERS: ArsipFilters = {
   date_to: "",
   status: "",
   document_access: "",
+  jenjang: "",
+  classification: "",
 };
+
+export const JENJANG_OPTIONS: Jenjang[] = ["SD", "SMP", "SMA"];
+
+export const CLASSIFICATION_OPTIONS: Array<{
+  value: Classification;
+  label: string;
+  description: string;
+}> = [
+  { value: "A", label: "Eksternal", description: "Surat ditujukan ke pihak eksternal." },
+  { value: "B", label: "Internal", description: "Surat untuk kebutuhan internal." },
+  { value: "C", label: "Sesama", description: "Surat untuk sesama unit/instansi." },
+];
+
+export function classificationDisplayName(
+  surat: Pick<ArsipSurat, "classification" | "classification_label">
+): string {
+  if (!surat.classification) return "-";
+  return `${surat.classification} — ${surat.classification_label || ""}`.trim();
+}
 
 export const ARSIP_STATUS_OPTIONS: ArsipStatus[] = [
   "Draft",
@@ -151,6 +189,8 @@ export function buildArsipQuery(filters: ArsipFilters): string {
   if (filters.date_to) params.set("date_to", filters.date_to);
   if (filters.status) params.set("status", filters.status);
   if (filters.document_access) params.set("document_access", filters.document_access);
+  if (filters.jenjang) params.set("jenjang", filters.jenjang);
+  if (filters.classification) params.set("classification", filters.classification);
   params.set("limit", "200");
   return params.toString();
 }

@@ -19,17 +19,25 @@ import { ApiError, apiRequest } from "../../lib/api";
 import { arsipInputClass, arsipLabelClass } from "./ArsipSuratParts";
 import {
   ARSIP_STATUS_OPTIONS,
+  CLASSIFICATION_OPTIONS,
   DOCUMENT_ACCESS_OPTIONS,
+  JENJANG_OPTIONS,
+  classificationDisplayName,
   formatFileSize,
   type ArsipCategory,
+  type ArsipJenjangSetting,
   type ArsipStatus,
   type ArsipSurat,
+  type Classification,
   type DocumentAccess,
+  type Jenjang,
   type NumberPreview,
 } from "./types";
 
 interface FormState {
   category_id: string;
+  jenjang: Jenjang | "";
+  classification: Classification | "";
   letter_date: string;
   subject: string;
   status: ArsipStatus;
@@ -48,6 +56,8 @@ function todayIsoDate(): string {
 function initialForm(): FormState {
   return {
     category_id: "",
+    jenjang: "",
+    classification: "",
     letter_date: todayIsoDate(),
     subject: "",
     status: "Draft",
@@ -64,6 +74,11 @@ export function ArsipSuratFormPage() {
   const [categoriesLoading, setCategoriesLoading] = useState(!isEdit);
   const [categoriesError, setCategoriesError] = useState<string | null>(null);
   const [categoryReloadKey, setCategoryReloadKey] = useState(0);
+
+  const [jenjangSettings, setJenjangSettings] = useState<ArsipJenjangSetting[]>([]);
+  const [jenjangLoading, setJenjangLoading] = useState(!isEdit);
+  const [jenjangError, setJenjangError] = useState<string | null>(null);
+  const [jenjangReloadKey, setJenjangReloadKey] = useState(0);
 
   const [editing, setEditing] = useState<ArsipSurat | null>(null);
   const [loadingRecord, setLoadingRecord] = useState(isEdit);
@@ -89,6 +104,8 @@ export function ArsipSuratFormPage() {
         setEditing(data);
         setForm({
           category_id: data.category_id ?? "",
+          jenjang: data.jenjang ?? "",
+          classification: data.classification ?? "",
           letter_date: data.letter_date,
           subject: data.subject,
           status: data.status,
@@ -140,13 +157,49 @@ export function ArsipSuratFormPage() {
   }, [isEdit, categoryReloadKey]);
 
   useEffect(() => {
+    if (isEdit) return;
+    let cancelled = false;
+    setJenjangLoading(true);
+    setJenjangError(null);
+    apiRequest<ArsipJenjangSetting[]>("/arsip-surat/jenjang")
+      .then((data) => {
+        if (cancelled) return;
+        setJenjangSettings(data);
+        const configured = data.filter((item) => item.configured);
+        if (configured.length === 1) {
+          const onlyJenjang = configured[0].jenjang;
+          setForm((prev) =>
+            prev.jenjang ? prev : { ...prev, jenjang: onlyJenjang }
+          );
+        }
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setJenjangError(
+          err instanceof ApiError ? err.message : "Gagal memuat pengaturan jenjang."
+        );
+      })
+      .finally(() => {
+        if (!cancelled) setJenjangLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isEdit, jenjangReloadKey]);
+
+  useEffect(() => {
     if (isEdit) {
       setPreview(null);
       setPreviewLoading(false);
       setPreviewError(null);
       return;
     }
-    if (!form.category_id || !form.letter_date) {
+    if (
+      !form.category_id ||
+      !form.jenjang ||
+      !form.classification ||
+      !form.letter_date
+    ) {
       setPreview(null);
       setPreviewLoading(false);
       setPreviewError(null);
@@ -160,6 +213,8 @@ export function ArsipSuratFormPage() {
         method: "POST",
         body: JSON.stringify({
           category_id: form.category_id,
+          jenjang: form.jenjang,
+          classification: form.classification,
           letter_date: form.letter_date,
         }),
       })
@@ -182,10 +237,18 @@ export function ArsipSuratFormPage() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [form.category_id, form.letter_date, isEdit]);
+  }, [
+    form.category_id,
+    form.jenjang,
+    form.classification,
+    form.letter_date,
+    isEdit,
+  ]);
 
   const selectedCategory =
     categories.find((category) => category.id === form.category_id) ?? null;
+  const selectedJenjangSetting =
+    jenjangSettings.find((setting) => setting.jenjang === form.jenjang) ?? null;
 
   const selectedAccessDescription =
     DOCUMENT_ACCESS_OPTIONS.find(
@@ -205,6 +268,14 @@ export function ArsipSuratFormPage() {
     const subject = form.subject.trim();
     if (!isEdit && !form.category_id) {
       setFormError("Kategori surat wajib dipilih.");
+      return;
+    }
+    if (!isEdit && !form.jenjang) {
+      setFormError("Jenjang pendidikan wajib dipilih.");
+      return;
+    }
+    if (!isEdit && !form.classification) {
+      setFormError("Klasifikasi tujuan surat wajib dipilih.");
       return;
     }
     if (!form.letter_date) {
@@ -235,7 +306,11 @@ export function ArsipSuratFormPage() {
     }
 
     const payload = new FormData();
-    if (!isEdit) payload.append("category_id", form.category_id);
+    if (!isEdit) {
+      payload.append("category_id", form.category_id);
+      payload.append("jenjang", form.jenjang);
+      payload.append("classification", form.classification);
+    }
     payload.append("letter_date", form.letter_date);
     payload.append("subject", subject);
     payload.append("status", form.status);
@@ -334,14 +409,16 @@ export function ArsipSuratFormPage() {
         <span>
           {isEdit ? (
             <>
-              Nomor surat dan kategori tidak dapat diubah setelah tersimpan. Perubahan
-              hanya berlaku pada data surat dan dokumen, bukan pada nomor urut.
+              Nomor surat, kategori, jenjang, dan klasifikasi tujuan tidak dapat diubah
+              setelah tersimpan. Perubahan hanya berlaku pada data surat dan dokumen,
+              bukan pada nomor urut.
             </>
           ) : (
             <>
               Nomor surat dibuat otomatis saat disimpan—termasuk untuk{" "}
-              <strong>Draft</strong>—dan langsung memakai urutan global lintas kategori.
-              Nomor yang sudah tersimpan tidak dapat dipakai ulang.
+              <strong>Draft</strong>—dan langsung memakai urutan serta format jenjang
+              yang dipilih (SD, SMP, SMA). Nomor yang sudah tersimpan tidak dapat
+              dipakai ulang.
             </>
           )}
         </span>
@@ -371,7 +448,25 @@ export function ArsipSuratFormPage() {
                     {storedCategoryLabel}
                   </p>
                   <p className="text-xs text-slate-500 mt-1">
-                    Perubahan format kategori hanya memengaruhi surat baru berikutnya.
+                    Perubahan format hanya memengaruhi surat baru berikutnya.
+                  </p>
+                </div>
+              </div>
+              <div>
+                <p className={arsipLabelClass}>Jenjang Tersimpan</p>
+                <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+                  <p className="text-sm font-semibold text-slate-800 break-words">
+                    {editing?.jenjang || "-"}
+                  </p>
+                </div>
+              </div>
+              <div>
+                <p className={arsipLabelClass}>Klasifikasi Tujuan Tersimpan</p>
+                <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+                  <p className="text-sm font-semibold text-slate-800 break-words">
+                    {editing?.classification
+                      ? classificationDisplayName(editing)
+                      : "-"}
                   </p>
                 </div>
               </div>
@@ -442,9 +537,9 @@ export function ArsipSuratFormPage() {
                       </select>
                       {selectedCategory && (
                         <p className="text-[11px] text-slate-500 mt-1.5 break-words">
-                          Format aktif:{" "}
+                          Kode kategori:{" "}
                           <code className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-700 break-all">
-                            {selectedCategory.number_format}
+                            {selectedCategory.code}
                           </code>
                         </p>
                       )}
@@ -474,6 +569,115 @@ export function ArsipSuratFormPage() {
                 </div>
               </div>
 
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div>
+                  <label htmlFor="arsip-form-jenjang" className={arsipLabelClass}>
+                    Jenjang Pendidikan <span className="text-rose-600">*</span>
+                  </label>
+                  {jenjangLoading ? (
+                    <div className="h-10 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs text-slate-500 flex items-center gap-2">
+                      <Loader2 className="w-4 h-4 animate-spin text-teal-600" />
+                      Memuat jenjang...
+                    </div>
+                  ) : jenjangError ? (
+                    <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-xs text-rose-700">
+                      <p>{jenjangError}</p>
+                      <button
+                        type="button"
+                        onClick={() => setJenjangReloadKey((key) => key + 1)}
+                        className="mt-2 min-h-[32px] px-3 rounded-lg bg-rose-600 text-white text-[11px] font-semibold hover:bg-rose-700 inline-flex items-center gap-1.5"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" />
+                        Coba Lagi
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <select
+                        id="arsip-form-jenjang"
+                        required
+                        value={form.jenjang}
+                        onChange={(e) => {
+                          setForm((prev) => ({
+                            ...prev,
+                            jenjang: e.target.value as Jenjang | "",
+                          }));
+                          setFormError(null);
+                        }}
+                        disabled={saving}
+                        className={arsipInputClass}
+                      >
+                        <option value="">Pilih jenjang pendidikan</option>
+                        {JENJANG_OPTIONS.map((jenjang) => {
+                          const setting = jenjangSettings.find(
+                            (item) => item.jenjang === jenjang
+                          );
+                          const enabled = Boolean(setting?.configured);
+                          return (
+                            <option key={jenjang} value={jenjang} disabled={!enabled}>
+                              {jenjang}
+                              {!enabled ? " — format belum diatur" : ""}
+                            </option>
+                          );
+                        })}
+                      </select>
+                      {selectedJenjangSetting?.configured && (
+                        <p className="text-[11px] text-slate-500 mt-1.5 break-words">
+                          Template jenjang:{" "}
+                          <code className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-700 break-all">
+                            {selectedJenjangSetting.number_format}
+                          </code>
+                        </p>
+                      )}
+                      {selectedJenjangSetting && !selectedJenjangSetting.configured && (
+                        <p className="text-[11px] text-amber-700 mt-1.5">
+                          Lengkapi kode sekolah/lokasi dan template di Format Penomoran
+                          sebelum memakai jenjang ini.{" "}
+                          <Link
+                            to={`/tu/format-penomoran/jenjang/${selectedJenjangSetting.jenjang}`}
+                            className="font-semibold underline"
+                          >
+                            Atur sekarang
+                          </Link>
+                        </p>
+                      )}
+                    </>
+                  )}
+                </div>
+
+                <div>
+                  <label htmlFor="arsip-form-classification" className={arsipLabelClass}>
+                    Klasifikasi Tujuan Surat <span className="text-rose-600">*</span>
+                  </label>
+                  <select
+                    id="arsip-form-classification"
+                    required
+                    value={form.classification}
+                    onChange={(e) => {
+                      setForm((prev) => ({
+                        ...prev,
+                        classification: e.target.value as Classification | "",
+                      }));
+                      setFormError(null);
+                    }}
+                    disabled={saving}
+                    className={arsipInputClass}
+                  >
+                    <option value="">Pilih klasifikasi tujuan</option>
+                    {CLASSIFICATION_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.value} — {option.label}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="text-[11px] text-slate-500 mt-1.5">
+                    Kode A/B/C dipakai untuk token{" "}
+                    <code className="font-semibold">{"{klasifikasi}"}</code> bila token
+                    tersebut ada di template jenjang.
+                  </p>
+                </div>
+              </div>
+
               <div className="relative overflow-hidden rounded-2xl border border-teal-200 bg-gradient-to-br from-teal-800 via-teal-700 to-emerald-600 text-white p-4 sm:p-5">
                 <div className="flex items-center gap-2 text-teal-100">
                   <Hash className="w-4 h-4 shrink-0" />
@@ -481,9 +685,10 @@ export function ArsipSuratFormPage() {
                     Pratinjau Nomor Surat Berikutnya
                   </p>
                 </div>
-                {!form.category_id ? (
+                {!form.category_id || !form.jenjang || !form.classification ? (
                   <p className="text-sm text-teal-50 mt-3">
-                    Pilih kategori surat untuk melihat pratinjau nomor otomatis.
+                    Pilih kategori, jenjang, dan klasifikasi tujuan untuk melihat
+                    pratinjau nomor otomatis.
                   </p>
                 ) : previewLoading ? (
                   <div className="mt-3 flex items-center gap-2 text-sm text-teal-50">
@@ -502,7 +707,7 @@ export function ArsipSuratFormPage() {
                     <p className="text-xs text-teal-50 mt-2 flex items-start gap-1.5">
                       <CheckCircle2 className="w-3.5 h-3.5 mt-0.5 shrink-0" />
                       <span>
-                        Urutan global berikutnya:{" "}
+                        Urutan jenjang {form.jenjang} berikutnya:{" "}
                         <strong className="tabular-nums">{preview.sequence}</strong>.
                         Pratinjau tidak mengunci nomor; nomor final dipakai saat surat
                         disimpan.
@@ -511,7 +716,8 @@ export function ArsipSuratFormPage() {
                   </>
                 ) : (
                   <p className="text-sm text-teal-50 mt-3">
-                    Lengkapi kategori dan tanggal surat untuk melihat pratinjau nomor.
+                    Lengkapi kategori, jenjang, klasifikasi, dan tanggal surat untuk
+                    melihat pratinjau nomor.
                   </p>
                 )}
               </div>
@@ -710,7 +916,9 @@ export function ArsipSuratFormPage() {
           <button
             type="submit"
             disabled={
-              saving || (!isEdit && (noActiveCategories || categoriesLoading))
+              saving ||
+              (!isEdit &&
+                (noActiveCategories || categoriesLoading || jenjangLoading))
             }
             className="min-h-[40px] px-4 rounded-xl bg-teal-600 text-white text-sm font-semibold hover:bg-teal-700 disabled:opacity-60 flex items-center gap-2"
           >
