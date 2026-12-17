@@ -96,9 +96,9 @@ export const CLASSIFICATION_OPTIONS: Array<{
   label: string;
   description: string;
 }> = [
-  { value: "A", label: "Eksternal", description: "Surat ditujukan ke pihak eksternal." },
-  { value: "B", label: "Internal", description: "Surat untuk kebutuhan internal." },
-  { value: "C", label: "Sesama", description: "Surat untuk sesama unit/instansi." },
+  { value: "A", label: "Internal", description: "Surat untuk kebutuhan internal." },
+  { value: "B", label: "Eksternal", description: "Surat ditujukan ke pihak eksternal." },
+  { value: "C", label: "Istimewa", description: "Surat dengan klasifikasi istimewa." },
 ];
 
 export function classificationDisplayName(
