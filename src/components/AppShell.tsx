@@ -88,13 +88,13 @@ export function AppShell() {
       return;
     }
     await logout();
-    navigate("/login");
+    navigate("/mulai");
   }
 
   async function confirmForceLogout() {
     setLogoutConfirmOpen(false);
     await logout();
-    navigate("/login");
+    navigate("/mulai");
   }
 
   const mainNavItems = useMemo(

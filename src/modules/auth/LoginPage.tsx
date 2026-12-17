@@ -1,6 +1,7 @@
 import React, { useState } from "react";
+import { Link } from "react-router-dom";
 import { useNavigate } from "react-router-dom";
-import { Download, Lock, User } from "lucide-react";
+import { ArrowLeft, Download, Lock, User } from "lucide-react";
 import { PwaInstallModal } from "../../components/PwaInstallControls";
 import { ApiError } from "../../lib/api";
 import { usePwaInstall } from "../../lib/usePwaInstall";
@@ -48,9 +49,17 @@ export function LoginPage() {
           <div className="w-12 h-12 rounded-xl bg-brand-600 text-white font-bold text-lg flex items-center justify-center mx-auto mb-3">
             SA
           </div>
-          <h1 className="text-xl font-bold text-slate-900">Super App Absensi</h1>
+          <h1 className="text-xl font-bold text-slate-900">Masuk ke Super App</h1>
           <p className="text-sm text-slate-500 mt-1">Masuk untuk mencatat dan melihat kehadiran siswa</p>
         </div>
+
+        <Link
+          to="/mulai"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-800 mb-4"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" />
+          <span>Kembali ke halaman awal</span>
+        </Link>
 
         {error && (
           <div

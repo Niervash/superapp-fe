@@ -8,6 +8,8 @@ import { LoginPage } from "../modules/auth/LoginPage";
 import { HomePage } from "../modules/home/HomePage";
 import { GradesPage } from "../modules/grades/GradesPage";
 import { ReportsPage } from "../modules/reports/ReportsPage";
+import { EntryPage } from "../modules/sarpras/EntryPage";
+import { SarprasSubmissionPage } from "../modules/sarpras/SarprasSubmissionPage";
 import { SettingsPage } from "../modules/settings/SettingsPage";
 import { StudentsPage } from "../modules/students/StudentsPage";
 import { TeachingManagementPage } from "../modules/teaching/TeachingManagementPage";
@@ -21,7 +23,7 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
       </div>
     );
   }
-  if (!user) return <Navigate to="/login" replace />;
+  if (!user) return <Navigate to="/mulai" replace />;
   return <>{children}</>;
 }
 
@@ -43,6 +45,8 @@ export function App() {
       <OfflineSyncProvider>
         <BrowserRouter>
         <Routes>
+          <Route path="/mulai" element={<EntryPage />} />
+          <Route path="/pengajuan-sarana" element={<SarprasSubmissionPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route
             element={
